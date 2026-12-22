@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0a1427"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%20width%3D%2264%22%20height%3D%2264%22%20aria-hidden%3D%22true%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22cb9%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%231d4ed8%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230ea5e9%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%229%22%20fill%3D%22url%28%23cb9%29%22/%3E%3Cpath%20d%3D%22M8.5%2013.2%2016%208.2l7.5%205Z%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M11.5%2016v5.2M16%2016v5.2M20.5%2016v5.2M9%2024.2h14%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.3%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E">
-<title>ConciliaBank — Cartões &amp; PIX (v9.9.0)</title>
+<title>ConciliaBank — Cartões &amp; PIX (v9.10.0)</title>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
@@ -943,7 +943,7 @@ tbody tr:hover{background:#f8fafc}
             <option value="2">Bloco 02 (11 a 20)</option>
             <option value="3">Bloco 03 (21 a 31)</option>
             <option value="4">Bloco 04 (01 a 31 — Mês Inteiro)</option>
-            <option value="5">Bloco 05 (6 Meses)</option>
+            <option value="P">Período livre (escolher datas)</option>
           </select>
         </div>
         <div class="cfg-item">
@@ -954,6 +954,17 @@ tbody tr:hover{background:#f8fafc}
     </header>
 
     <div class="content-wrap">
+
+      <!-- v9.10: PERÍODO LIVRE (só aparece com essa opção no seletor de bloco) -->
+      <div id="barraPeriodo" class="toolbar" style="display:none; justify-content:flex-start; gap:14px; margin-bottom:14px;">
+        <div class="cfg-item"><span>De</span><input type="date" id="cfgIni" onchange="alterarConfigHeader()"></div>
+        <div class="cfg-item"><span>Até</span><input type="date" id="cfgFim" onchange="alterarConfigHeader()"></div>
+        <button type="button" class="btn btn-outline btn-xs" onclick="atalhoSemestre(1)" title="01/01 a 30/06">1º semestre</button>
+        <button type="button" class="btn btn-outline btn-xs" onclick="atalhoSemestre(2)" title="01/06 a 31/12, mais os primeiros dias de janeiro se estiverem no arquivo">2º semestre</button>
+        <div class="cfg-item" title="Limite de dias entre a venda e o pagamento na busca em outros meses"><span>Prazo máx. (dias)</span><input type="number" id="cfgPrazo" value="35" min="1" max="180" step="1" style="width:62px" onchange="alterarConfigHeader()"></div>
+        <div class="cfg-item"><span>Mês de referência (venda)</span><select id="cfgMesRef" onchange="mudarMesReferencia(this.value)"><option value="T">Todos</option></select></div>
+        <span id="infoPeriodo" style="font-size:0.78rem; color:var(--muted); font-weight:600;"></span>
+      </div>
 
       <!-- ABA 1: IMPORTAR -->
       <div id="aba1" class="panel active">
@@ -1002,42 +1013,15 @@ tbody tr:hover{background:#f8fafc}
             <input type="checkbox" id="chkOcultarConcluidos" onchange="renderTabelasAba2()"> Ocultar lançamentos já baixados
           </label>
           <div style="display:flex; gap:8px;">
+            <button type="button" id="btnCopiarFeito" class="btn btn-outline btn-xs" onclick="copiarFeitoParaPeriodo()" title="Leva as marcações FEITO deste bloco para o Período livre. As marcações daqui não mudam.">Copiar FEITO para o Período livre</button>
             <button type="button" class="btn btn-outline btn-xs" onclick="irParaAba('aba3')">Resumo Visual →</button>
             <button type="button" class="btn btn-outline btn-xs" onclick="irParaAba('aba6')">Relatório →</button>
           </div>
         </div>
 
-        <!-- v9.9: BLOCO 05 — REMESSAS DE UM MÊS PAGAS EM OUTRO -->
-        <div id="boxOutroMes" style="display:none;">
-          <div class="section-bar" style="background:#eff6ff; color:#1e3a8a; border:1px solid #bfdbfe;">
-            <span>Remessas de um mês pagas em outro</span>
-            <div style="display:flex; align-items:center; gap:10px;">
-              <span id="cntOutroMes">0</span>
-              <button type="button" class="btn btn-outline btn-xs" onclick="copiarOutroMes()">📋 Copiar Tabela</button>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th style="width:105px">Mês Remessa</th>
-                  <th style="width:105px">Mês Crédito</th>
-                  <th>Nº Remessa(s) e Valores</th>
-                  <th style="width:145px">Bandeira / PIX</th>
-                  <th style="width:95px">Data Remessa</th>
-                  <th style="width:95px">Data Crédito</th>
-                  <th style="width:130px">Remessa (R$)</th>
-                  <th>Situação</th>
-                </tr>
-              </thead>
-              <tbody id="tbOutroMes"></tbody>
-            </table>
-          </div>
-        </div>
-
         <!-- SEÇÃO 1: 100% EXATOS -->
         <div class="section-bar st-ok">
-          <span>Seção 1 — Baixar AGORA (100% Exatos • R$ 0,00 • Ordem Crescente)</span>
+          <span>Seção 1 — Baixar AGORA (100% Exatos • R$ 0,00 • <span id="ordemOk">Ordem Crescente</span>)</span>
           <div style="display:flex; align-items:center; gap:10px;">
             <span id="cntOk">0</span>
             <button type="button" class="btn btn-outline btn-xs" onclick="selecionarTodosSecao('OK')">☑ Selecionar Todos</button>
@@ -1061,7 +1045,7 @@ tbody tr:hover{background:#f8fafc}
 
         <!-- SEÇÃO 2: MARGEM DE TOLERÂNCIA -->
         <div class="section-bar st-tol">
-          <span>Seção 2 — Margem de Tolerância (Ordem Crescente)</span>
+          <span>Seção 2 — Margem de Tolerância (<span id="ordemTol">Ordem Crescente</span>)</span>
           <div style="display:flex; align-items:center; gap:10px;">
             <span id="cntTol">0</span>
             <button type="button" class="btn btn-outline btn-xs" onclick="selecionarTodosSecao('TOL')">☑ Selecionar Todos</button>
@@ -1188,6 +1172,8 @@ tbody tr:hover{background:#f8fafc}
             </div>
           </div>
 
+          <div id="avisoProvisorio" style="display:none; margin-bottom:14px; padding:12px 16px; border-radius:var(--radius-md); background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:0.84rem; font-weight:600;"></div>
+
           <div class="section-bar" style="margin-top:4px; background:#eff6ff; color:#1e3a8a; border:1px solid #bfdbfe;">
             <span>Resumo Executivo por Modalidade / Bandeira (Pendências)</span>
             <span id="cntRelResumo">0</span>
@@ -1246,6 +1232,30 @@ tbody tr:hover{background:#f8fafc}
             </table>
           </div>
 
+          <!-- v9.10: só no Período livre -->
+          <div id="boxPagasDepois" style="display:none;">
+            <div class="section-bar" style="background:#eff6ff; color:#1e3a8a; border:1px solid #bfdbfe;">
+              <span>Pagas no Mês Seguinte ou Depois (Pendências Resolvidas)</span>
+              <span id="cntPagasDepois">0</span>
+            </div>
+            <div id="resumoPagasDepois" style="font-size:0.84rem; font-weight:600; margin:8px 2px;"></div>
+            <div class="table-wrap" style="margin-bottom:18px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Remessa(s)</th>
+                    <th style="width:170px">Bandeira</th>
+                    <th style="width:110px">Data da Venda</th>
+                    <th style="width:130px">Data do Pagamento</th>
+                    <th class="num" style="width:130px">Valor R$</th>
+                    <th>Situação</th>
+                  </tr>
+                </thead>
+                <tbody id="tbPagasDepois"></tbody>
+              </table>
+            </div>
+          </div>
+
           <textarea id="txtRelatorio" style="height:200px;" readonly></textarea>
         </div>
       </div>
@@ -1263,7 +1273,7 @@ if (typeof pdfjsLib !== 'undefined') {
 // Chaves de armazenamento local (dados salvos no navegador)
 const KEY_STATE = 'conciliabank_state';
 const KEY_SIDEBAR = 'conciliabank_sidebar_collapsed';
-const VERSAO_APP = '9.9.0';
+const VERSAO_APP = '9.10.0';
 // Linhas que o próprio WebPostos / Conciliação Financeira já marcou como conciliadas (coluna "Conciliado" = VERDADEIRO)
 const MARCA_JA_CONCILIADO = '[JA CONCILIADO]';
 
@@ -1282,7 +1292,14 @@ let state = {
   historico: [],
   baseEventos: [],
   mensagensSuporte: [],
-  filialArquivo: { banco: '', sistema: '' }
+  filialArquivo: { banco: '', sistema: '' },
+  // v9.10: Período livre
+  periodoIni: '',
+  periodoFim: '',
+  periodoPrazo: 35,    // limite de dias entre venda e pagamento na busca em outros meses
+  feitosPeriodo: {},   // FEITO do Período livre, por posto e pelos dados do par (não pela linha do arquivo)
+  periodo: null,       // resultado completo do cruzamento, antes do filtro por mês
+  mesRef: 'T'
 };
 
 /* =====================================================================
@@ -1410,12 +1427,19 @@ function init() {
       if (saved.anotadosRv) state.anotadosRv = saved.anotadosRv;
       if (saved.notasEditadasRv) state.notasEditadasRv = saved.notasEditadasRv;
       if (saved.concluidosPorCtx) state.concluidosPorCtx = saved.concluidosPorCtx;
+      if (saved.feitosPeriodo) state.feitosPeriodo = saved.feitosPeriodo;
+      state.periodoIni = saved.periodoIni || '';
+      state.periodoFim = saved.periodoFim || '';
+      state.periodoPrazo = saved.periodoPrazo || 35;
     }
   } catch (e) {}
 
   document.getElementById('cfgPosto').value = state.posto;
   document.getElementById('cfgBloco').value = state.bloco;
   document.getElementById('cfgTol').value = state.tol;
+  document.getElementById('cfgIni').value = state.periodoIni;
+  document.getElementById('cfgFim').value = state.periodoFim;
+  document.getElementById('cfgPrazo').value = state.periodoPrazo;
 
   renderHistorico();
   analisarComportamentos();
@@ -1434,7 +1458,11 @@ function persistir() {
       baseEventos: state.baseEventos.slice(-3000),
       anotadosRv: state.anotadosRv,
       notasEditadasRv: state.notasEditadasRv,
-      concluidosPorCtx: state.concluidosPorCtx
+      concluidosPorCtx: state.concluidosPorCtx,
+      feitosPeriodo: state.feitosPeriodo,
+      periodoIni: state.periodoIni,
+      periodoFim: state.periodoFim,
+      periodoPrazo: state.periodoPrazo
     }));
   } catch (e) {}
 }
@@ -1448,6 +1476,11 @@ function alterarConfigHeader() {
   state.posto = document.getElementById('cfgPosto').value;
   state.bloco = document.getElementById('cfgBloco').value;
   state.tol = parseFloat(document.getElementById('cfgTol').value) || 0;
+  if (state.bloco === PERIODO_LIVRE && !document.getElementById('cfgIni').value && !document.getElementById('cfgFim').value) preencherSemestre();
+  state.periodoIni = document.getElementById('cfgIni').value;
+  state.periodoFim = document.getElementById('cfgFim').value;
+  state.periodoPrazo = Math.min(180, Math.max(1, parseInt(document.getElementById('cfgPrazo').value, 10) || 35));
+  document.getElementById('cfgPrazo').value = state.periodoPrazo;
   persistir();
   validarDatasDoBloco();
   if (postoAnterior !== state.posto) verificarFilialDoArquivo(true);
@@ -1506,102 +1539,114 @@ function irParaAba(id) {
 /* --- DATAS, MÊS/ANO DE REFERÊNCIA E BLOCOS --- */
 let anoReferenciaAtivo = new Date().getFullYear();
 let mesReferenciaAtivo = null;
-// v9.9: Bloco 05 (6 Meses) — janela detectada dos arquivos. ini/fim = ano * 12 + (mês - 1); null nos demais blocos
-const BLOCO_6_MESES = '5';
-let janela6m = null;
 
-function rotuloMes(idx) {
-  return String(idx % 12 + 1).padStart(2, '0') + '/' + Math.floor(idx / 12);
-}
+/* --- v9.10: PERÍODO LIVRE --- */
+const PERIODO_LIVRE = 'P';
+const PERIODO_DIAS_ANTES = 5;    // mesma fronteira inicial dos blocos
+const PERIODO_DIAS_DEPOIS = 10;  // mínimo: pagamentos dos primeiros dias do mês seguinte
+let periodoLivre = null;         // { ini, fim } em dias corridos; null nos blocos 01 a 04
+
+// Depois do fim do período, aceita créditos até o prazo máximo (só entram se pagarem uma venda do período)
+function diasDepoisDoPeriodo() { return Math.max(PERIODO_DIAS_DEPOIS, state.periodoPrazo); }
+
+function serialDeData(dia, mes, ano) { return Math.floor(Date.UTC(ano, mes - 1, dia) / 86400000); }
 
 function mesIdxDoSerial(serial) {
   const d = new Date(serial * 86400000);
   return d.getUTCFullYear() * 12 + d.getUTCMonth();
 }
 
-// Primeiro e último dia do bloco em dias corridos (mês de referência, ou os 6 meses do Bloco 05)
-function limitesDoBloco(bloco) {
-  if (bloco === BLOCO_6_MESES && janela6m) {
-    return {
-      ini: Date.UTC(Math.floor(janela6m.ini / 12), janela6m.ini % 12, 1) / 86400000,
-      fim: Date.UTC(Math.floor(janela6m.fim / 12), janela6m.fim % 12 + 1, 0) / 86400000
-    };
+function rotuloMes(idx) { return String(idx % 12 + 1).padStart(2, '0') + '/' + Math.floor(idx / 12); }
+
+function dataCompleta(serial) { return serialParaDDMM(serial) + '/' + new Date(serial * 86400000).getUTCFullYear(); }
+
+function limitesDoMes(idx) {
+  const ano = Math.floor(idx / 12), mes = idx % 12 + 1;
+  return { ini: serialDeData(1, mes, ano), fim: serialDeData(ultimoDiaDoMes(mes, ano), mes, ano) };
+}
+
+function lerPeriodoDaTela() {
+  const ler = function(id) {
+    const m = document.getElementById(id).value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m && +m[1] >= 2000 ? serialDeData(+m[3], +m[2], +m[1]) : null;
+  };
+  const ini = ler('cfgIni'), fim = ler('cfgFim');
+  if (ini === null || fim === null) return { erro: 'Informe a data inicial e a data final do período.' };
+  if (fim < ini) return { erro: 'A data final é anterior à data inicial.' };
+  // menos de 1 ano com as fronteiras: assim cada DD/MM existe uma vez só dentro do período
+  const maxDias = 364 - PERIODO_DIAS_ANTES - diasDepoisDoPeriodo();
+  if (fim - ini + 1 > maxDias) return { erro: 'Com esse prazo, o período livre aceita até ' + maxDias + ' dias por vez.' };
+  return { ini: ini, fim: fim };
+}
+
+// Data de uma linha dentro do período (com a fronteira). Sem ano na linha, usa o único ano possível. Fora do período = null
+function serialNoPeriodo(dia, mes, ano) {
+  const min = periodoLivre.ini - PERIODO_DIAS_ANTES, max = periodoLivre.fim + diasDepoisDoPeriodo();
+  const a0 = ano || new Date(min * 86400000).getUTCFullYear();
+  const a1 = ano || new Date(max * 86400000).getUTCFullYear();
+  for (let a = a0; a <= a1; a++) {
+    const s = serialDeData(dia, mes, a);
+    if (s >= min && s <= max) return s;
   }
+  return null;
+}
+
+function anoCompleto(txt) { return txt ? (txt.length === 2 ? 2000 + parseInt(txt, 10) : parseInt(txt, 10)) : null; }
+
+function datasDoTexto(texto) {
+  const out = [];
+  texto.split(/\r?\n/).forEach(function(line) {
+    const cols = line.trim().split(/;|\t/);
+    let m = null;
+    for (let ci = 0; ci < cols.length && !m; ci++) m = cols[ci].trim().match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{4}|\d{2}))?/);
+    if (m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) out.push({ dia: +m[1], mes: +m[2], ano: anoCompleto(m[3]) });
+  });
+  return out;
+}
+
+function preencherSemestre(n) {
+  const datas = datasDoTexto(document.getElementById('txtBanco').value + '\n' + document.getElementById('txtSistema').value);
+  const anos = {};
+  let q1 = 0;
+  datas.forEach(function(d) { if (d.ano) anos[d.ano] = (anos[d.ano] || 0) + 1; if (d.mes <= 6) q1++; });
+  const ano = Object.keys(anos).sort(function(a, b) { return anos[b] - anos[a]; })[0] || new Date().getFullYear();
+  const sem = n || (datas.length && q1 < datas.length / 2 ? 2 : 1);
+  document.getElementById('cfgIni').value = ano + (sem === 1 ? '-01-01' : '-06-01');
+  document.getElementById('cfgFim').value = ano + (sem === 1 ? '-06-30' : '-12-31');
+}
+
+function atalhoSemestre(n) {
+  preencherSemestre(n);
+  alterarConfigHeader();
+}
+
+// Primeiro e último dia do bloco (ou do período livre) em dias corridos
+function limitesDoBloco(bloco) {
+  if (periodoLivre) return periodoLivre;
   const rng = intervaloDoBloco(bloco);
   const mes = mesReferenciaAtivo || 1;
   const fim = Math.min(rng.max, ultimoDiaDoMes(mes, anoReferenciaAtivo));
-  return {
-    ini: Math.floor(Date.UTC(anoReferenciaAtivo, mes - 1, rng.min) / 86400000),
-    fim: Math.floor(Date.UTC(anoReferenciaAtivo, mes - 1, fim) / 86400000)
-  };
-}
-
-// Janela = os 6 meses seguidos com mais lançamentos (assim os dias de fronteira não deslocam o período).
-// No empate, vale a que termina primeiro, ou seja, no último mês com dados.
-function detectarJanela6Meses(txt) {
-  const datas = [];
-  let temAno = false;
-  txt.split(/\r?\n/).forEach(function(line) {
-    let m = null;
-    const cols = line.trim().split(';');
-    for (let ci = 0; ci < cols.length && !m; ci++) m = cols[ci].trim().match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
-    if (!m) return;
-    const dia = parseInt(m[1], 10), mes = parseInt(m[2], 10);
-    if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return;
-    let ano = null;
-    if (m[3]) {
-      ano = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
-      temAno = true;
-    }
-    datas.push({ dia: dia, mes: mes, ano: ano });
-  });
-  // Texto colado sem ano: considera a ocorrência mais recente de cada mês
-  const hoje = new Date();
-  const limite = hoje.getFullYear() * 12 + hoje.getMonth() + 1;
-  const cont = {};
-  const comAno = datas.filter(function(d) {
-    if (d.ano === null) {
-      if (temAno) return false;
-      d.ano = hoje.getFullYear() + 1;
-      while (d.ano * 12 + d.mes - 1 > limite) d.ano--;
-    }
-    const idx = d.ano * 12 + d.mes - 1;
-    cont[idx] = (cont[idx] || 0) + 1;
-    return true;
-  });
-  const meses = Object.keys(cont).map(Number).sort(function(a, b) { return a - b; });
-  if (!meses.length) return null;
-  let fim = null, melhorQtd = 0;
-  meses.forEach(function(f) {
-    let q = 0;
-    for (let k = f - 5; k <= f; k++) q += cont[k] || 0;
-    if (q > melhorQtd) { melhorQtd = q; fim = f; }
-  });
-  const jan = { ini: fim - 5, fim: fim, fora: [] };
-  const sIni = Date.UTC(Math.floor(jan.ini / 12), jan.ini % 12, 1) / 86400000 - 5;
-  const sFim = Date.UTC(Math.floor(fim / 12), fim % 12 + 1, 0) / 86400000 + 4;
-  comAno.forEach(function(d) {
-    const s = Date.UTC(d.ano, d.mes - 1, d.dia) / 86400000;
-    if (s < sIni || s > sFim) jan.fora.push(String(d.dia).padStart(2, '0') + '/' + String(d.mes).padStart(2, '0') + '/' + d.ano);
-  });
-  return jan;
+  return { ini: serialDeData(rng.min, mes, anoReferenciaAtivo), fim: serialDeData(fim, mes, anoReferenciaAtivo) };
 }
 
 function intervaloDoBloco(bloco) {
   if (bloco === '1') return { min: 1, max: 10, nome: 'Bloco 01 (01 a 10)' };
   if (bloco === '2') return { min: 11, max: 20, nome: 'Bloco 02 (11 a 20)' };
   if (bloco === '3') return { min: 21, max: 31, nome: 'Bloco 03 (21 a 31)' };
-  if (bloco === BLOCO_6_MESES) return { min: 1, max: 31, nome: 'Bloco 05 (6 Meses' + (janela6m ? ' — ' + rotuloMes(janela6m.ini) + ' a ' + rotuloMes(janela6m.fim) : '') + ')' };
+  if (bloco === PERIODO_LIVRE) return { min: 1, max: 31, nome: 'Período livre' + (periodoLivre ? ' (' + dataCompleta(periodoLivre.ini) + ' a ' + dataCompleta(periodoLivre.fim) + ')' : '') };
   return { min: 1, max: 31, nome: 'Bloco 04 (01 a 31 — Mês Inteiro)' };
 }
 
 // v9.8: mês/ano de referência = mês mais frequente nas colunas de data dos dois arquivos
 function detectarReferencia() {
   const txt = (document.getElementById('txtBanco').value + '\n' + document.getElementById('txtSistema').value);
-  janela6m = document.getElementById('cfgBloco').value === BLOCO_6_MESES ? detectarJanela6Meses(txt) : null;
-  if (janela6m) {
-    mesReferenciaAtivo = janela6m.fim % 12 + 1;
-    anoReferenciaAtivo = Math.floor(janela6m.fim / 12);
+  periodoLivre = null;
+  if (document.getElementById('cfgBloco').value === PERIODO_LIVRE) {
+    const per = lerPeriodoDaTela();
+    if (per.erro) return;
+    periodoLivre = per;
+    mesReferenciaAtivo = mesIdxDoSerial(per.fim) % 12 + 1;
+    anoReferenciaAtivo = Math.floor(mesIdxDoSerial(per.fim) / 12);
     return;
   }
   const contMes = {};
@@ -1638,10 +1683,6 @@ function detectarReferencia() {
 }
 
 function anoDaData(mes) {
-  if (janela6m) {
-    // 6 meses + fronteira = no máximo 8 meses seguidos, então cada mês só existe em um ano
-    for (let k = janela6m.ini - 1; k <= janela6m.fim + 1; k++) if (k % 12 + 1 === mes) return Math.floor(k / 12);
-  }
   if (!mesReferenciaAtivo) return anoReferenciaAtivo;
   const d = mes - mesReferenciaAtivo;
   if (d > 6) return anoReferenciaAtivo - 1;   // ex.: referência janeiro, data de dezembro
@@ -1651,6 +1692,10 @@ function anoDaData(mes) {
 
 function dataParaSerialDias(ddmm) {
   const p = ddmm.split('/').map(Number);
+  if (periodoLivre) {
+    const s = serialNoPeriodo(p[0], p[1], null);
+    if (s !== null) return s;
+  }
   return Math.floor(Date.UTC(anoDaData(p[1]), p[1] - 1, p[0]) / 86400000);
 }
 
@@ -1668,9 +1713,9 @@ function pertenceAoBloco(ddmm, bloco) {
   const dia = parseInt(p[0], 10);
   const mes = parseInt(p[1], 10);
   if (isNaN(dia)) return false;
-  if (janela6m && bloco === BLOCO_6_MESES) {
-    const lim = limitesDoBloco(bloco), s = dataParaSerialDias(ddmm);
-    return s >= lim.ini && s <= lim.fim;
+  if (periodoLivre) {
+    const s = serialNoPeriodo(dia, mes, null);
+    return s !== null && s >= periodoLivre.ini && s <= periodoLivre.fim;
   }
   if (mesReferenciaAtivo && mes !== mesReferenciaAtivo) return false;
   const rng = intervaloDoBloco(bloco);
@@ -1682,14 +1727,17 @@ function estaNoBlocoOuFronteira(ddmm, bloco) {
   const dia = parseInt(ddmm.split('/')[0], 10);
   if (isNaN(dia)) return false;
   if (!mesReferenciaAtivo) {
-    if (bloco === '4' || bloco === BLOCO_6_MESES) return true;
+    if (bloco === '4') return true;
     if (bloco === '1') return (dia >= 1 && dia <= 14) || dia >= 27;
     if (bloco === '2') return dia >= 8 && dia <= 24;
     return dia >= 18 || dia <= 4;
   }
-  const lim = limitesDoBloco(bloco);
+  const rng = intervaloDoBloco(bloco);
+  const fim = Math.min(rng.max, ultimoDiaDoMes(mesReferenciaAtivo, anoReferenciaAtivo));
+  const sIni = Math.floor(Date.UTC(anoReferenciaAtivo, mesReferenciaAtivo - 1, rng.min) / 86400000);
+  const sFim = Math.floor(Date.UTC(anoReferenciaAtivo, mesReferenciaAtivo - 1, fim) / 86400000);
   const s = dataParaSerialDias(ddmm);
-  return s >= lim.ini - 5 && s <= lim.fim + 4;
+  return s >= sIni - 5 && s <= sFim + 4;
 }
 
 function bandeirasCompativeis(bandBanco, bandSis) {
@@ -1785,17 +1833,46 @@ function extrairTodasDatasTexto(texto) {
   return datas;
 }
 
+// Período livre: o que está fora das datas escolhidas é ignorado (e informado); só bloqueia se não houver nada dentro
+function validarPeriodoLivre(alertaEl, btnCruzar) {
+  const problemas = [];
+  let fora = 0;
+  if (!periodoLivre) problemas.push(lerPeriodoDaTela().erro);
+  else {
+    [['txtBanco', 'Extrato'], ['txtSistema', 'WebPostos']].forEach(function(f) {
+      const datas = datasDoTexto(document.getElementById(f[0]).value);
+      if (!datas.length) return;
+      let dentro = 0;
+      datas.forEach(function(d) {
+        const s = serialNoPeriodo(d.dia, d.mes, d.ano);
+        if (s === null) fora++;
+        else if (s >= periodoLivre.ini && s <= periodoLivre.fim) dentro++;
+      });
+      if (!dentro) problemas.push(f[1] + ' sem lançamentos entre ' + dataCompleta(periodoLivre.ini) + ' e ' + dataCompleta(periodoLivre.fim) + '.');
+    });
+  }
+  document.getElementById('infoPeriodo').textContent = fora ? fora + ' lançamento(s) fora do período não entram no cruzamento' : '';
+  alertaEl.innerHTML = problemas.length ? '⛔ <span>Bloqueado: ' + escHtml(problemas.join(' ')) + '</span>' : '';
+  alertaEl.classList.toggle('show', problemas.length > 0);
+  btnCruzar.disabled = problemas.length > 0;
+  return problemas.length === 0;
+}
+
 function validarDatasDoBloco() {
   detectarReferencia();
   const bloco = document.getElementById('cfgBloco').value;
   const rng = intervaloDoBloco(bloco);
-  const eh6Meses = bloco === BLOCO_6_MESES;
-  document.getElementById('fileOfx').multiple = eh6Meses;
-  document.getElementById('fileWp').multiple = eh6Meses;
-  document.getElementById('dica_banco').textContent = eh6Meses ? 'Clique ou arraste o Extrato Bancário dos 6 meses (um ou vários arquivos juntos)' : 'Clique ou arraste o Extrato Bancário';
-  document.getElementById('dica_sistema').textContent = eh6Meses ? 'Clique ou arraste o Movimento WebPostos dos 6 meses (um ou vários arquivos juntos)' : 'Clique ou arraste o Movimento WebPostos';
   const alertaEl = document.getElementById('alertaBloco');
   const btnCruzar = document.getElementById('btnCruzar');
+
+  const ehLivre = bloco === PERIODO_LIVRE;
+  document.getElementById('barraPeriodo').style.display = ehLivre ? '' : 'none';
+  document.getElementById('btnCopiarFeito').style.display = ehLivre ? 'none' : '';
+  document.getElementById('fileOfx').multiple = ehLivre;
+  document.getElementById('fileWp').multiple = ehLivre;
+  document.getElementById('dica_banco').textContent = 'Clique ou arraste o Extrato Bancário' + (ehLivre ? ' do período (um ou vários arquivos juntos)' : '');
+  document.getElementById('dica_sistema').textContent = 'Clique ou arraste o Movimento WebPostos' + (ehLivre ? ' do período (um ou vários arquivos juntos)' : '');
+  if (ehLivre) return validarPeriodoLivre(alertaEl, btnCruzar);
 
   const dBanco = extrairTodasDatasTexto(document.getElementById('txtBanco').value);
   const dSis = extrairTodasDatasTexto(document.getElementById('txtSistema').value);
@@ -1815,7 +1892,7 @@ function validarDatasDoBloco() {
     if (dentro.length === 0) {
       const ex = Array.from(new Set(lista.map(function(x) { return x.ddmm; }))).slice(0, 4).join(', ');
       problemas.push(nomeFonte + ' sem datas no ' + rng.nome + ' (encontradas: ' + ex + ').');
-    } else if (foraEstrita.length > 0 && !eh6Meses) {
+    } else if (foraEstrita.length > 0) {
       const fora = Array.from(new Set(foraEstrita.map(function(x) { return x.ddmm; }))).slice(0, 4).join(', ');
       problemas.push(nomeFonte + ' possui datas fora do ' + rng.nome + (mesReferenciaAtivo ? ' de ' + String(mesReferenciaAtivo).padStart(2, '0') + '/' + anoReferenciaAtivo : '') + ' (' + fora + ').');
     }
@@ -1823,12 +1900,9 @@ function validarDatasDoBloco() {
 
   checarFonte(dBanco, 'Extrato');
   checarFonte(dSis, 'WebPostos');
-  if (janela6m && janela6m.fora.length > 0) {
-    problemas.push('Os arquivos passam de 6 meses: há datas fora do ' + rng.nome + ' (' + Array.from(new Set(janela6m.fora)).slice(0, 4).join(', ') + ').');
-  }
 
   if (problemas.length > 0) {
-    alertaEl.innerHTML = '⛔ <span>Bloqueado: ' + escHtml(problemas.join(' ')) + '' + (eh6Meses ? ' Importe até 6 meses seguidos.' : ' Ajuste o bloco no cabeçalho.') + '</span>';
+    alertaEl.innerHTML = '⛔ <span>Bloqueado: ' + escHtml(problemas.join(' ')) + ' Ajuste o bloco no cabeçalho.</span>';
     alertaEl.classList.add('show');
     btnCruzar.disabled = true;
     return false;
@@ -2385,10 +2459,10 @@ function extrairDeMatriz(rows, apenasCreditos, tipoArquivo) {
   return linhas;
 }
 
-// v9.9: no Bloco 05 dá para importar vários arquivos de uma vez (ex.: um por mês); nos demais vale só o primeiro
+// v9.10: no Período livre dá para importar vários arquivos de uma vez (ex.: um por mês); nos demais vale só o primeiro
 async function lerArquivos(files, tipo) {
   const lista = Array.from(files || []);
-  if (document.getElementById('cfgBloco').value !== BLOCO_6_MESES || lista.length < 2) {
+  if (document.getElementById('cfgBloco').value !== PERIODO_LIVRE || lista.length < 2) {
     lerArquivo(lista[0], tipo);
     return;
   }
@@ -2589,18 +2663,19 @@ function parseRegistros(texto, isSistema) {
     const l = line.trim();
     if (!l) return;
     const cols = l.indexOf(';') !== -1 ? l.split(';') : l.split(/\t+/);
-    let data = null, val = NaN, desc = [];
+    let data = null, val = NaN, desc = [], anoLinha = null;
     cols.forEach(function(c) {
       const t = c.trim();
-      const m = t.match(/^(\d{1,2})[\/\-](\d{1,2})/);
-      if (!data && m) data = m[1].padStart(2, '0') + '/' + m[2].padStart(2, '0');
+      const m = t.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{4}|\d{2}))?/);
+      if (!data && m) { data = m[1].padStart(2, '0') + '/' + m[2].padStart(2, '0'); anoLinha = anoCompleto(m[3]); }
       else if (/^[\-\+]?\s*(?:R\$\s*)?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$|^[\-\+]?\d+\.\d{2}$/.test(t)) val = parseValor(t);
       else if (t) desc.push(t);
     });
     let dStr = desc.join(' ');
     const jaConciliado = dStr.indexOf(MARCA_JA_CONCILIADO) !== -1;
     if (jaConciliado) dStr = dStr.replace(MARCA_JA_CONCILIADO, '').replace(/\s+/g, ' ').trim();
-    if (data && !isNaN(val) && val > 0 && ehCartaoOuPix(dStr) && estaNoBlocoOuFronteira(data, bloco)) {
+    if (data && !isNaN(val) && val > 0 && ehCartaoOuPix(dStr) &&
+        (periodoLivre ? serialNoPeriodo(+data.slice(0, 2), +data.slice(3), anoLinha) !== null : estaNoBlocoOuFronteira(data, bloco))) {
       const cents = Math.round(val * 100);
       const chaveDedup = data + '|' + dStr.toUpperCase().replace(/\s+/g, ' ').trim() + '|' + cents;
       if (!jaConciliado) contagemChaves[chaveDedup] = (contagemChaves[chaveDedup] || 0) + 1;
@@ -2755,7 +2830,7 @@ function cruzarDados(silencioso, isExemplo) {
     sisAll.forEach(function(s) {
       if (s.usado) return;
       if (premmiaSemLote && s.band === 'PREMMIA / VIBRA') return;
-      if (Math.abs(b.serial - s.serial) > 15) return; // v9.9: nenhuma janela de compensação passa disso (só velocidade)
+      if (Math.abs(b.serial - s.serial) > 15) return; // nenhuma janela de compensação passa disso (só velocidade)
       const pen = compativelComPerfil(b, s);
       if (pen < 0) return;
       if (!(b.noBlocoPrincipal || s.noBlocoPrincipal)) return;
@@ -2831,6 +2906,15 @@ function cruzarDados(silencioso, isExemplo) {
   function descSemDoc(txt) {
     return String(txt).toUpperCase().replace(/^REM\s+\S+\s+/, '').replace(/\s\d{3,}\s*$/, '').replace(/\s+/g, ' ').trim();
   }
+  // v9.10, só no Período livre: pares já marcados FEITO são refeitos antes de tudo e não ficam disponíveis para outro par
+  if (periodoLivre) fixarParesFeitos(bancoAll, sisAll, function(bancos, sis) {
+    const e = novaEntrada('FEITO', bancos, sis.map(function(x) {
+      const jan = janelaDiasCompensacao(bancos[0].serial, x.serial), d = bancos[0].serial - x.serial;
+      return { item: x, labelShift: jan.ok ? jan.label : (d > 0 ? 'D+' + d : '') };
+    }));
+    (e.diff === 0 ? okList : tolList).push(e);
+  });
+
   // 1ª passada: mesmo Documento + mesmo valor | 2ª passada: mesma descrição + mesmo valor (data mais próxima)
   [true, false].forEach(function(exigirDoc) {
   bancoOrdenado.forEach(function(b) {
@@ -2898,7 +2982,7 @@ function cruzarDados(silencioso, isExemplo) {
   function candidatosEm(lista, b) {
     const out = [];
     lista.forEach(function(s) {
-      if (s.usado) return;
+      if (s.usado || Math.abs(b.serial - s.serial) > 15) return;
       if (compativelComPerfil(b, s) < 0) return;
       // Premmia/Vibra liquida em lote de vários dias: alto risco de coincidência — fica fora deste passo
       if (ehPrazoLongo(b, s)) return;
@@ -2914,6 +2998,17 @@ function cruzarDados(silencioso, isExemplo) {
       out.push({ item: s, labelShift: jan.label, peso: jan.dist * 3 + (b.band === s.band ? 0 : 1) });
     });
     return out;
+  }
+  // v9.10, só no Período livre: crédito e remessa já conciliados que formam par entre si saem daqui,
+  // para um pagamento já usado não virar par de outra remessa
+  if (periodoLivre) {
+    [0, tolCents].forEach(function(t) {
+      bancoJaConc.slice().sort(function(a, b) { return a.serial - b.serial || a.cents - b.cents; }).forEach(function(bj) {
+        if (bj.usado) return;
+        const m = buscarCombinacaoRemessas(candidatosEm(sisJaConc, bj), bj.cents, t);
+        if (m) { bj.usado = true; m.forEach(function(x) { x.item.usado = true; }); }
+      });
+    });
   }
   bancoJaConc.slice().sort(function(a, b) { return a.serial - b.serial || a.cents - b.cents; }).forEach(function(bj) {
     if (bj.usado) return;
@@ -2945,7 +3040,7 @@ function cruzarDados(silencioso, isExemplo) {
 
   // PASSO 2: Rebalanceamento Anti-Roubo (somente entradas 1 crédito ⇒ N remessas)
   const bancosLivres = bancoOrdenado.filter(function(b) { return !b.usado && b.noBlocoPrincipal; });
-  let orcamentoRebal = janela6m ? 24000 : 4000;
+  let orcamentoRebal = periodoLivre ? 24000 : 4000;
   bancosLivres.forEach(function(bLivre) {
     if (bLivre.usado) return;
     for (let i = 0; i < okList.length; i++) {
@@ -3097,13 +3192,14 @@ function cruzarDados(silencioso, isExemplo) {
     }
   });
 
-  // PASSO 3C (v9.9, só no Bloco 05): remessa paga fora do prazo normal, inclusive em outro mês.
-  // Usa só o que sobrou dos passos anteriores, mesma bandeira, valor 100% exato e crédito depois da remessa.
-  // Para não casar por coincidência, não testa combinações livres: ou é 1 remessa × 1 crédito,
-  // ou o total em aberto do dia naquela bandeira. Premmia/Vibra fica de fora (comparado por lote/período).
-  if (janela6m) {
+  // PASSO 3C (v9.10, só no Período livre): pendência de um mês paga em um mês posterior.
+  // Usa só o que continua sem par (iria para a Seção 3): bandeira compatível, valor 100% exato e crédito depois da
+  // venda, até o prazo máximo da barra do período. Cada lançamento entra em um único par.
+  // Para reduzir coincidências não testa combinações livres: ou é 1 remessa × 1 crédito, ou o total em aberto
+  // do dia naquela bandeira. Premmia/Vibra fica de fora (comparado por lote/período).
+  if (periodoLivre) {
     const montarUnidades = function(lista) {
-      const livres = lista.filter(function(x) { return !x.usado && x.band !== 'PREMMIA / VIBRA'; });
+      const livres = lista.filter(function(x) { return !x.usado && !x.deParFeito && x.band !== 'PREMMIA / VIBRA'; });
       const dias = {};
       livres.forEach(function(x) { const k = x.serial + '|' + x.band; (dias[k] = dias[k] || []).push(x); });
       const unidades = livres.map(function(x) { return [x]; });
@@ -3113,28 +3209,42 @@ function cruzarDados(silencioso, isExemplo) {
       });
     };
     const uSis = {};
-    montarUnidades(sisAll).forEach(function(u) { (uSis[u.cents] = uSis[u.cents] || []).push(u); });
+    montarUnidades(sisAll.filter(function(s) { return s.noBlocoPrincipal; })).forEach(function(u) { (uSis[u.cents] = uSis[u.cents] || []).push(u); });
+    // número da remessa (ou Documento, nas cópias do extrato) escrito na descrição do crédito
+    const numeroConfere = function(ub, us) {
+      return us.itens.some(function(s) {
+        const n = (s.remessa.match(/^Rem\. 0*(\d{3,})$/) || [])[1], doc = docDaCopia(s);
+        return ub.itens.some(function(b) {
+          return (n && new RegExp('(^|\\D)0*' + n + '(\\D|$)').test(b.descOriginal)) || (doc && doc === docDoBanco(b));
+        });
+      });
+    };
     const pares = [];
     montarUnidades(bancoAll).forEach(function(ub) {
       (uSis[ub.cents] || []).forEach(function(us) {
         const dias = ub.serial - us.serial;
-        if (dias < 0 || !bandeirasCompativeis(ub.band, us.band)) return;
-        if (!(ub.itens[0].noBlocoPrincipal || us.itens[0].noBlocoPrincipal)) return;
+        if (dias < 0 || dias > state.periodoPrazo || !bandeirasCompativeis(ub.band, us.band)) return;
         ub.opcoes++; us.opcoes++;
-        pares.push({ ub: ub, us: us, dias: dias, qtd: ub.itens.length + us.itens.length });
+        pares.push({ ub: ub, us: us, dias: dias, numero: numeroConfere(ub, us), qtd: ub.itens.length + us.itens.length });
       });
     });
-    // primeiro 1 × 1, depois os totais do dia; sempre o crédito mais próximo da remessa
-    pares.sort(function(x, y) { return (x.qtd > 2) - (y.qtd > 2) || x.dias - y.dias || x.us.serial - y.us.serial; });
+    // primeiro o número da remessa, depois 1 × 1, depois os totais do dia; sempre o crédito mais próximo da venda
+    pares.sort(function(x, y) { return y.numero - x.numero || (x.qtd > 2) - (y.qtd > 2) || x.dias - y.dias || x.us.serial - y.us.serial; });
+    const doMesmoMes = new Set();
     pares.forEach(function(p) {
       const todos = p.ub.itens.concat(p.us.itens);
-      if (todos.some(function(x) { return x.usado; })) return;
+      if (todos.some(function(x) { return x.usado || doMesmoMes.has(x); })) return;
+      if (mesIdxDoSerial(p.ub.serial) === mesIdxDoSerial(p.us.serial)) {
+        // o crédito mais próximo é do próprio mês: continua como divergência do mês, igual ao Bloco 04
+        todos.forEach(function(x) { doMesmoMes.add(x); });
+        return;
+      }
       todos.forEach(function(x) { x.usado = true; });
-      const outroMes = mesIdxDoSerial(p.ub.serial) !== mesIdxDoSerial(p.us.serial);
-      okList.push(novaEntrada('OKLONGO', p.ub.itens, p.us.itens.map(function(x) { return { item: x, labelShift: 'D+' + p.dias }; }), {
-        foraPrazo: true,
-        notaDiagnostico: 'Remessa de ' + p.us.itens[0].data + ' e crédito de ' + p.ub.itens[0].data + ' com o mesmo valor (' + p.dias + ' dias depois' + (outroMes ? ', em outro mês' : '') + ')' +
-          (p.ub.opcoes > 1 || p.us.opcoes > 1 ? '; há mais de um lançamento em aberto com este valor' : '')
+      okList.push(novaEntrada('OKDEPOIS', p.ub.itens, p.us.itens.map(function(x) { return { item: x, labelShift: 'D+' + p.dias }; }), {
+        conferir: !p.numero,
+        maisDeUm: !p.numero && (p.ub.opcoes > 1 || p.us.opcoes > 1),
+        notaDiagnostico: 'Remessa de ' + p.us.itens[0].data + ' e crédito de ' + p.ub.itens[0].data + ' com o mesmo valor, ' + p.dias + ' dia(s) depois' +
+          (p.numero ? '; o número da remessa confere' : p.ub.opcoes > 1 || p.us.opcoes > 1 ? '; há mais de um lançamento em aberto com este valor' : '')
       }));
     });
   }
@@ -3152,6 +3262,17 @@ function cruzarDados(silencioso, isExemplo) {
   // Premmia por período (Postos 1 e 4): um único grupo com o total do bloco
   let grupoPremmiaPeriodo = null;
   function grupoDe(item) {
+    if (premmiaPorPeriodo && periodoLivre && item.band === 'PREMMIA / VIBRA') {
+      // Período livre: um total por mês (as remessas seguem a mesma defasagem dos blocos)
+      const idx = mesIdxDoSerial(item.serial + (janelaPremmia && item.remessa ? janelaPremmia.L : 0));
+      const k = '__premmia' + idx;
+      if (!sobrasMapa[k]) {
+        const lm = limitesDoMes(idx), ini = Math.max(lm.ini, periodoLivre.ini), fim = Math.min(lm.fim, periodoLivre.fim);
+        sobrasMapa[k] = { key: 'ERR_PREMMIA_' + idx, data: serialParaDDMM(fim), band: 'PREMMIA / VIBRA', adq: 'VIBRA/PREMMIA', sisItems: [], banItems: [], sisCents: 0, banCents: 0, premmiaPeriodo: true, mesRef: idx,
+          janela: janelaPremmia ? { L: janelaPremmia.L, ini: ini - janelaPremmia.L, fim: fim - janelaPremmia.L, banIni: ini, banFim: fim } : null };
+      }
+      return sobrasMapa[k];
+    }
     if (premmiaPorPeriodo && item.band === 'PREMMIA / VIBRA') {
       if (!grupoPremmiaPeriodo) {
         grupoPremmiaPeriodo = { key: 'ERR_PREMMIA_PERIODO', data: '', band: 'PREMMIA / VIBRA', adq: 'VIBRA/PREMMIA', sisItems: [], banItems: [], sisCents: 0, banCents: 0, premmiaPeriodo: true };
@@ -3207,9 +3328,10 @@ function cruzarDados(silencioso, isExemplo) {
 
     if (g.premmiaPeriodo) {
       const base = 'Premmia/Vibra comparado pelo total do período (créditos Vibra não correspondem a remessas individuais)';
-      if (janelaPremmia) {
-        return base + ', com ' + janelaPremmia.L + ' dia de defasagem: créditos de ' + serialParaDDMM(janelaPremmia.banIni) + ' a ' + serialParaDDMM(janelaPremmia.banFim) +
-          ' ' + fmtBRL(banVal) + ' × remessas de ' + serialParaDDMM(janelaPremmia.ini) + ' a ' + serialParaDDMM(janelaPremmia.fim) + ' ' + fmtBRL(sisVal);
+      const jp = periodoLivre ? g.janela : janelaPremmia;
+      if (jp) {
+        return base + ', com ' + jp.L + ' dia de defasagem: créditos de ' + serialParaDDMM(jp.banIni) + ' a ' + serialParaDDMM(jp.banFim) +
+          ' ' + fmtBRL(banVal) + ' × remessas de ' + serialParaDDMM(jp.ini) + ' a ' + serialParaDDMM(jp.fim) + ' ' + fmtBRL(sisVal);
       }
       return base + ': Extrato ' + fmtBRL(banVal) + ' × WebPostos ' + fmtBRL(sisVal);
     }
@@ -3274,7 +3396,7 @@ function cruzarDados(silencioso, isExemplo) {
     const diaGrupo = parseInt(g.data.split('/')[0], 10);
     const inicioBloco = intervaloDoBloco(blocoAtual).min;
     // v9.8: "virada do período" só quando o dia anterior foi fim de semana/feriado (antes era fixo em 9 dias do mês)
-    const ehInicioBlocoPosFds = diaGrupo >= inicioBloco && diaGrupo <= inicioBloco + 2 && (!janela6m || serialGrupo <= limitesDoBloco(blocoAtual).ini + 2) && ehDiaNaoUtilBancario(serialGrupo - 1);
+    const ehInicioBlocoPosFds = (periodoLivre ? serialGrupo <= periodoLivre.ini + 2 : diaGrupo >= inicioBloco && diaGrupo <= inicioBloco + 2) && ehDiaNaoUtilBancario(serialGrupo - 1);
 
     const motivo = construirDiagnostico3Camadas(g, sisVal, banVal, diff, pctDiff, ehInicioBlocoPosFds, serialGrupo);
     const ehViradaBloco = (banVal > 0 && sisVal === 0 && ehInicioBlocoPosFds);
@@ -3294,7 +3416,8 @@ function cruzarDados(silencioso, isExemplo) {
       pctDiff: pctDiff,
       motivo: motivo,
       viradaBloco: ehViradaBloco,
-      premmiaPeriodo: g.premmiaPeriodo
+      premmiaPeriodo: g.premmiaPeriodo,
+      mesRef: g.mesRef
     });
   });
 
@@ -3359,9 +3482,14 @@ function cruzarDados(silencioso, isExemplo) {
   state.errList = errList;
   state.desbloqueado = true;
 
-  const ctx = chaveContexto();
-  if (!state.concluidosPorCtx[ctx]) state.concluidosPorCtx[ctx] = {};
-  state.concluidos = state.concluidosPorCtx[ctx];
+  state.periodo = null;
+  if (periodoLivre) {
+    prepararPeriodoLivre(bancoLido);
+  } else {
+    const ctx = chaveContexto();
+    if (!state.concluidosPorCtx[ctx]) state.concluidosPorCtx[ctx] = {};
+    state.concluidos = state.concluidosPorCtx[ctx];
+  }
 
   if (!silencioso && !isExemplo) {
     const agora = new Date();
@@ -3376,30 +3504,25 @@ function cruzarDados(silencioso, isExemplo) {
       bloco: blocoNome
     });
 
+    // v9.10: o Período livre é uma revisão: não altera a base de padrões já formada mês a mês
+    if (!periodoLivre) {
     // v9.8: a base de padrões é chaveada por posto + mês/ano; uma nova execução substitui só os dias do bloco rodado
     const mesAno = String(mesReferenciaAtivo || 0).padStart(2, '0') + '/' + anoReferenciaAtivo;
     const rngAtual = intervaloDoBloco(state.bloco);
     const assinaturaLegada = state.posto + '|' + state.bloco;
     state.baseEventos = state.baseEventos.filter(function(ev) {
       if (!ev.mesAno) return ev.assinatura !== assinaturaLegada;
-      if (janela6m) {
-        const pEv = ev.mesAno.split('/').map(Number), idxEv = pEv[1] * 12 + pEv[0] - 1;
-        return ev.posto !== state.posto || idxEv < janela6m.ini || idxEv > janela6m.fim;
-      }
       if (ev.posto !== state.posto || ev.mesAno !== mesAno) return true;
       const diaEv = parseInt(String(ev.data).split('/')[0], 10);
       return !(diaEv >= rngAtual.min && diaEv <= rngAtual.max);
     });
     const assinaturaExec = state.posto + '|' + mesAno + '|' + state.bloco;
 
-    // no Bloco 05 cada ocorrência fica no seu próprio mês
-    const mesAnoDe = function(serial) { return janela6m ? rotuloMes(mesIdxDoSerial(serial)) : mesAno; };
-
     errList.forEach(function(r) {
       if (r.viradaBloco || r.premmiaPeriodo) return;
       state.baseEventos.push({
         assinatura: assinaturaExec,
-        mesAno: mesAnoDe(dataParaSerialDias(r.data)),
+        mesAno: mesAno,
         posto: state.posto,
         bloco: state.bloco,
         data: r.data,
@@ -3418,7 +3541,7 @@ function cruzarDados(silencioso, isExemplo) {
     tolList.forEach(function(r) {
       state.baseEventos.push({
         assinatura: assinaturaExec,
-        mesAno: mesAnoDe(r.bancoObj.serial),
+        mesAno: mesAno,
         posto: state.posto,
         bloco: state.bloco,
         data: r.bancoObj.data,
@@ -3433,13 +3556,14 @@ function cruzarDados(silencioso, isExemplo) {
         motivo: r.notaDiagnostico ? r.notaDiagnostico : 'Diferença de centavos (tolerância)'
       });
     });
+    }
   }
 
   persistir();
 
   const btn2 = document.getElementById('btnAba2');
   btn2.classList.remove('locked');
-  document.getElementById('badgeNav2').textContent = okList.length + tolList.length + errList.length;
+  document.getElementById('badgeNav2').textContent = state.okList.length + state.tolList.length + state.errList.length;
 
   renderTabelasAba2();
   renderResumoVisual();
@@ -3470,77 +3594,217 @@ function avisoUniaoHtml(r) {
     '<div style="margin-bottom:4px;">' + itens + '</div>';
 }
 
-/* --- v9.9: BLOCO 05 — remessas de um mês pagas em outro --- */
-function listarOutroMes() {
-  if (!janela6m) return [];
+/* --- v9.10: PERÍODO LIVRE — mês de referência, FEITO próprio e pagas no mês seguinte --- */
+function serialPagamento(r) { return r.bancos.reduce(function(m, b) { return Math.max(m, b.serial); }, 0); }
+function serialVenda(r) { return r.sisObjs.reduce(function(m, s) { return Math.min(m, s.serial); }, Infinity); }
+
+// Venda e pagamento em meses diferentes
+function ehOutroMes(r) {
+  if (!r.bancos || !r.sisObjs) return false;
+  const mesB = mesIdxDoSerial(serialPagamento(r));
+  return r.sisObjs.some(function(s) { return mesIdxDoSerial(s.serial) !== mesB; });
+}
+
+// Mês do par = mês da VENDA. Crédito sem remessa fica no mês em que caiu
+function mesReferenciaDoItem(r) {
+  if (r.mesRef !== undefined) return r.mesRef;
+  return mesIdxDoSerial(r.sisObjs ? serialVenda(r) : dataParaSerialDias(r.data));
+}
+
+function chaveLancamento(x) { return dataCompleta(x.serial) + ' ' + x.descOriginal + ' ' + x.cents; }
+
+// O que fica salvo no FEITO: nos pares das Seções 1 e 2, os lançamentos que o formam; na Seção 3 (sem par), só a marca
+function registroFeito(r) {
+  if (state.okList.indexOf(r) === -1 && state.tolList.indexOf(r) === -1) return true;
+  return { b: r.bancos.map(chaveLancamento), s: r.sisObjs.map(chaveLancamento) };
+}
+
+// Depois de marcar/desmarcar: guarda também no FEITO do Período livre (as marcações dos blocos seguem como sempre)
+function sincronizarFeito(lista) {
+  const destino = state.feitosPeriodo[state.posto] = state.feitosPeriodo[state.posto] || {};
+  const todos = state.okList.concat(state.tolList, state.errList);
+  const chaves = state.periodo ? todos.map(function(r) { return r.key; }) : chavesEstaveis(todos);
+  todos.forEach(function(r, i) {
+    if (lista.indexOf(r) === -1) return;
+    if (state.concluidos[r.key]) destino[chaves[i]] = registroFeito(r);
+    else delete destino[chaves[i]];
+  });
+}
+
+function fixarParesFeitos(bancoAll, sisAll, registrar) {
+  const feitos = state.feitosPeriodo[state.posto] || {};
+  const indexar = function(lista) {
+    const m = new Map();
+    lista.forEach(function(x) { const k = chaveLancamento(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+    return m;
+  };
+  const mB = indexar(bancoAll), mS = indexar(sisAll);
+  const pegar = function(mapa, chaves) {
+    const out = [];
+    chaves.forEach(function(k) { const x = (mapa.get(k) || []).find(function(y) { return !y.usado && !y.deParFeito && out.indexOf(y) === -1; }); if (x) out.push(x); });
+    return out;
+  };
+  Object.keys(feitos).forEach(function(k) {
+    const f = feitos[k];
+    if (!f || !f.b) return;
+    const bs = pegar(mB, f.b), ss = pegar(mS, f.s);
+    if (bs.length === f.b.length && ss.length === f.s.length) {
+      bs.concat(ss).forEach(function(x) { x.usado = true; });
+      registrar(bs, ss);
+    } else {
+      // só uma parte veio no arquivo (o resto já foi conciliado): não pode virar par na busca entre meses
+      bs.concat(ss).forEach(function(x) { x.deParFeito = true; });
+    }
+  });
+}
+
+// Identifica cada par pelos próprios lançamentos (data, descrição/remessa e valor), e não pela linha do arquivo
+function chavesEstaveis(lista) {
+  const vistos = {};
+  return lista.map(function(r) {
+    const itens = function(arr) { return arr.map(chaveLancamento).sort().join(' + '); };
+    const base = ('PER ' + (r.bancos && r.sisObjs
+      ? itens(r.bancos) + ' = ' + itens(r.sisObjs)
+      : dataCompleta(dataParaSerialDias(r.data)) + ' ' + r.band + ' ' + Math.round(r.banVal * 100) + ' = ' + Math.round(r.sisVal * 100)))
+      .toUpperCase().replace(/['"\\<>&`]/g, ' ').replace(/\s+/g, ' ');
+    vistos[base] = (vistos[base] || 0) + 1;
+    return vistos[base] > 1 ? base + ' N' + vistos[base] : base;
+  });
+}
+
+function copiarFeitoParaPeriodo() {
+  const lista = state.okList.concat(state.tolList, state.errList);
+  const chaves = chavesEstaveis(lista);
+  const destino = state.feitosPeriodo[state.posto] = state.feitosPeriodo[state.posto] || {};
+  let n = 0;
+  lista.forEach(function(r, i) { if (state.concluidos[r.key]) { destino[chaves[i]] = registroFeito(r); n++; } });
+  persistir();
+  toast(n ? n + ' marcação(ões) FEITO copiada(s) para o Período livre. As deste bloco continuam iguais.' : 'Nenhum item marcado como FEITO neste bloco.', 5000);
+}
+
+function prepararPeriodoLivre(bancoLido) {
+  const todos = state.okList.concat(state.tolList, state.errList);
+  const chaves = chavesEstaveis(todos);
+  todos.forEach(function(r, i) { r.key = chaves[i]; r.mesRef = mesReferenciaDoItem(r); });
+  // roteiro da baixa: na ordem do dia em que o dinheiro caiu
+  const porPagamento = function(a, b) { return serialPagamento(a) - serialPagamento(b) || a.cents - b.cents; };
+  state.okList.sort(porPagamento);
+  state.tolList.sort(porPagamento);
+  state.concluidos = state.feitosPeriodo[state.posto] = state.feitosPeriodo[state.posto] || {};
+  state.periodo = {
+    ok: state.okList, tol: state.tolList, err: state.errList, auditoria: state.auditoria,
+    ultimoDiaExtrato: bancoLido.reduce(function(m, b) { return Math.max(m, b.serial); }, 0)
+  };
+  const meses = Array.from(new Set(todos.map(function(r) { return r.mesRef; }))).sort(function(a, b) { return a - b; });
+  if (meses.indexOf(+state.mesRef) === -1) state.mesRef = 'T';
+  const sel = document.getElementById('cfgMesRef');
+  sel.innerHTML = '<option value="T">Todos</option>' + meses.map(function(m) { return '<option value="' + m + '">' + rotuloMes(m) + '</option>'; }).join('');
+  sel.value = state.mesRef;
+  filtrarMesReferencia();
+}
+
+// As telas e os relatórios leem okList/tolList/errList; o filtro troca essas listas pelas do mês escolhido
+function filtrarMesReferencia() {
+  const p = state.periodo;
+  const doMes = function(r) { return state.mesRef === 'T' || r.mesRef === +state.mesRef; };
+  state.okList = p.ok.filter(doMes);
+  state.tolList = p.tol.filter(doMes);
+  state.errList = p.err.filter(doMes);
+  state.auditoria = p.auditoria;
+  if (state.mesRef === 'T') return;
+  let ban = 0, sis = 0, conc = 0;
+  state.okList.concat(state.tolList).forEach(function(r) {
+    if (!r.jaConciliadoExtrato) { ban += r.banVal; conc += r.banVal; }
+    if (!r.jaConciliadoSistema) sis += r.sisVal;
+  });
+  state.errList.forEach(function(r) { ban += r.banVal; sis += r.sisVal; });
+  state.auditoria = { bancoTotal: +ban.toFixed(2), sisTotal: +sis.toFixed(2), conciliadoTotal: +conc.toFixed(2), pctConciliado: ban > 0 ? conc / ban * 100 : 0, fechamentoDiff: 0 };
+}
+
+function mudarMesReferencia(v) {
+  state.mesRef = v;
+  if (!state.periodo) return;
+  filtrarMesReferencia();
+  document.getElementById('badgeNav2').textContent = state.okList.length + state.tolList.length + state.errList.length;
+  renderTabelasAba2();
+  renderResumoVisual();
+  gerarRelatorio();
+}
+
+function periodoDoRelatorio() {
+  const nome = intervaloDoBloco(document.getElementById('cfgBloco').value).nome;
+  return state.periodo && state.mesRef !== 'T' ? nome + ', mês de referência ' + rotuloMes(+state.mesRef) : nome;
+}
+
+function sufixoPeriodo() {
+  if (!state.periodo) return '';
+  return state.mesRef === 'T' ? '_periodo' : '_ref_' + rotuloMes(+state.mesRef).replace('/', '_');
+}
+
+function avisoMesProvisorio() {
+  if (!state.periodo || !periodoLivre) return '';
+  const idx = state.mesRef === 'T' ? mesIdxDoSerial(periodoLivre.fim) : +state.mesRef;
+  if (state.periodo.ultimoDiaExtrato > limitesDoMes(idx).fim) return '';
+  return 'Mês provisório: importe também o mês seguinte para fechar as remessas pagas depois do fim do mês.' + (state.mesRef === 'T' ? ' (' + rotuloMes(idx) + ')' : '');
+}
+
+function listarPagasDepois() {
+  if (!state.periodo) return [];
   const out = [];
-  state.okList.concat(state.tolList, state.errList).forEach(function(r) {
-    if (!r.bancos || !r.sisObjs) return;
-    const serialB = r.bancos.reduce(function(m, b) { return Math.max(m, b.serial); }, 0);
-    const mesB = mesIdxDoSerial(serialB);
+  state.okList.concat(state.tolList).forEach(function(r) {
+    const serialB = serialPagamento(r), mesB = mesIdxDoSerial(serialB);
     const porDia = {};
-    r.sisObjs.forEach(function(s) { if (mesIdxDoSerial(s.serial) !== mesB) (porDia[s.serial] = porDia[s.serial] || []).push(s); });
+    r.sisObjs.forEach(function(s) { if (mesIdxDoSerial(s.serial) < mesB) (porDia[s.serial] = porDia[s.serial] || []).push(s); });
     Object.keys(porDia).map(Number).forEach(function(serialS) {
-      const itens = porDia[serialS], dias = serialB - serialS;
-      const prazo = dias < 0 ? 'crédito ' + (-dias) + ' dia(s) antes' : dias + ' dia(s) depois';
-      let situacao = r.foraPrazo ? 'Fora do prazo normal, ' + prazo : 'No prazo normal, ' + prazo;
+      const itens = porDia[serialS], meses = mesB - mesIdxDoSerial(serialS), dias = serialB - serialS;
+      let situacao = (meses === 1 ? 'Mês seguinte' : meses + ' meses depois') + ', ' + dias + (dias === 1 ? ' dia' : ' dias') + ' após a venda';
+      if (/número da remessa confere/.test(r.notaDiagnostico || '')) situacao += ' — número da remessa confere';
+      if (r.conferir) situacao += ' — conferir' + (r.maisDeUm ? ': há mais de um lançamento em aberto com este valor' : '');
       if (r.diff) situacao += '; diferença de ' + fmtBRL(r.diff) + ' no crédito';
-      if (r.foraPrazo && /mais de um lançamento/.test(r.notaDiagnostico)) situacao += '; há mais de um lançamento em aberto com este valor';
       if (r.jaConciliadoExtrato) situacao += '; crédito já conciliado no extrato';
       if (r.jaConciliadoSistema) situacao += '; remessa já conciliada no WebPostos';
       out.push({
-        mesS: mesIdxDoSerial(serialS), mesB: mesB, serialS: serialS, foraPrazo: !!r.foraPrazo,
-        remessas: itens.map(function(s) { return s.remessa + ' (' + fmtBRL(s.valor) + ')'; }),
-        band: r.band, dataS: serialParaDDMM(serialS), dataB: serialParaDDMM(serialB),
-        cents: itens.reduce(function(t, s) { return t + s.cents; }, 0), situacao: situacao
+        serialS: serialS, serialB: serialB, conferir: !!r.conferir, qtd: itens.length,
+        remessas: itens.map(function(s) { return s.remessa; }).join(', '),
+        band: r.band, dataVenda: dataCompleta(serialS), dataPagto: dataCompleta(serialB),
+        valor: itens.reduce(function(t, s) { return t + s.cents; }, 0) / 100, situacao: situacao
       });
     });
   });
-  // por mês; dentro do mês, primeiro o que foi pago fora do prazo
-  return out.sort(function(a, b) { return a.mesS - b.mesS || a.mesB - b.mesB || b.foraPrazo - a.foraPrazo || a.serialS - b.serialS; });
+  return out.sort(function(a, b) { return a.serialS - b.serialS || a.serialB - b.serialB; });
 }
 
-function renderOutroMes() {
-  document.getElementById('boxOutroMes').style.display = janela6m ? '' : 'none';
-  if (!janela6m) return;
-  const lista = listarOutroMes();
-  const fora = lista.filter(function(x) { return x.foraPrazo; }).length;
-  document.getElementById('cntOutroMes').textContent = lista.length + ' (' + fora + ' fora do prazo)';
-  let grupoAtual = '';
-  document.getElementById('tbOutroMes').innerHTML = lista.length === 0
-    ? '<tr><td colspan="8" style="color:var(--muted); text-align:center;">Nenhuma remessa paga em outro mês.</td></tr>'
+function totalPagasDepois(lista) { return +lista.reduce(function(t, x) { return t + x.valor; }, 0).toFixed(2); }
+
+function renderPagasDepois(grupoErr) {
+  const aviso = avisoMesProvisorio(), avisoEl = document.getElementById('avisoProvisorio');
+  avisoEl.textContent = aviso;
+  avisoEl.style.display = aviso ? '' : 'none';
+  document.getElementById('boxPagasDepois').style.display = state.periodo ? '' : 'none';
+  if (!state.periodo) return;
+  const lista = listarPagasDepois();
+  const qtd = lista.reduce(function(t, x) { return t + x.qtd; }, 0);
+  const conf = lista.filter(function(x) { return x.conferir; }).length;
+  let abBan = 0, abSis = 0;
+  grupoErr.forEach(function(e) { abBan += e.extrato; abSis += e.sistema; });
+  document.getElementById('cntPagasDepois').textContent = lista.length + ' lançamento(s)';
+  document.getElementById('resumoPagasDepois').textContent = 'Resolvidas: ' + qtd + ' remessa(s), ' + fmtBRL(totalPagasDepois(lista)) + (conf ? ' (' + conf + ' linha(s) para conferir)' : '') +
+    '. Continuam em aberto na Tabela 2: ' + fmtBRL(abSis) + ' em remessas e ' + fmtBRL(abBan) + ' em créditos.';
+  document.getElementById('tbPagasDepois').innerHTML = lista.length === 0
+    ? '<tr><td colspan="6" style="text-align:center; color:var(--muted);">Nenhuma remessa paga em mês posterior.</td></tr>'
     : lista.map(function(x) {
-      const g = x.mesS + '|' + x.mesB;
-      let cab = '';
-      if (g !== grupoAtual) {
-        grupoAtual = g;
-        const doGrupo = lista.filter(function(y) { return y.mesS === x.mesS && y.mesB === x.mesB; });
-        const total = doGrupo.reduce(function(t, y) { return t + y.cents; }, 0) / 100;
-        const qtd = doGrupo.reduce(function(t, y) { return t + y.remessas.length; }, 0);
-        cab = '<tr><td colspan="8" style="background:#f8fafc; font-weight:700;">Remessas de ' + rotuloMes(x.mesS) + ' pagas em ' + rotuloMes(x.mesB) + ': ' + qtd + ' remessa(s), ' + fmtBRL(total) + '</td></tr>';
-      }
-      return cab + '<tr>' +
-        '<td>' + rotuloMes(x.mesS) + '</td>' +
-        '<td>' + rotuloMes(x.mesB) + '</td>' +
-        '<td>' + x.remessas.map(function(t) { return '<span class="rem-badge">' + escHtml(t) + '</span>'; }).join('') + '</td>' +
+      return '<tr>' +
+        '<td>' + escHtml(x.remessas) + '</td>' +
         '<td><strong>' + escHtml(x.band) + '</strong></td>' +
-        '<td>' + x.dataS + '</td>' +
-        '<td>' + x.dataB + '</td>' +
-        '<td class="val-left">' + fmtBRL(x.cents / 100) + '</td>' +
-        '<td style="font-size:0.82rem; font-weight:600;' + (x.foraPrazo ? ' color:var(--tol-text);' : '') + '">' + escHtml(x.situacao) + '</td>' +
+        '<td>' + x.dataVenda + '</td>' +
+        '<td>' + x.dataPagto + '</td>' +
+        '<td class="num">' + fmtNum(x.valor) + '</td>' +
+        '<td style="font-weight:600;' + (x.conferir ? ' color:var(--tol-text);' : '') + '">' + escHtml(x.situacao) + '</td>' +
       '</tr>';
-    }).join('');
+    }).join('') + '<tr><td colspan="4"><strong>Total</strong></td><td class="num"><strong>' + fmtNum(totalPagasDepois(lista)) + '</strong></td><td></td></tr>';
 }
 
-function copiarOutroMes() {
-  const lista = listarOutroMes();
-  if (!lista.length) { toast('Nada para copiar.'); return; }
-  const out = ['Mês Remessa\tMês Crédito\tRemessa(s)\tBandeira\tData Remessa\tData Crédito\tValor Remessa R$\tSituação'];
-  lista.forEach(function(x) {
-    out.push([rotuloMes(x.mesS), rotuloMes(x.mesB), x.remessas.join(', '), x.band, x.dataS, x.dataB, fmtNum(x.cents / 100), x.situacao].join('\t'));
-  });
-  navigator.clipboard.writeText(out.join('\n')).then(function() { toast('Tabela copiada! Cole no Google Docs ou Planilhas.'); });
-}
+const CAB_PAGAS_DEPOIS = ['Remessa(s)', 'Bandeira', 'Data da Venda', 'Data do Pagamento', 'Valor R$', 'Situação'];
 
 /* --- ABA 2 --- */
 function selecionarTodosSecao(secao) {
@@ -3548,25 +3812,34 @@ function selecionarTodosSecao(secao) {
   if (!lista.length) return;
   const todos = lista.every(function(r) { return !!state.concluidos[r.key]; });
   lista.forEach(function(r) { state.concluidos[r.key] = !todos; });
+  sincronizarFeito(lista);
   persistir();
   renderTabelasAba2();
 }
 
 function toggleConcluido(key) {
   state.concluidos[key] = !state.concluidos[key];
+  sincronizarFeito(state.okList.concat(state.tolList, state.errList).filter(function(r) { return r.key === key; }));
   persistir();
   renderTabelasAba2();
 }
 
 function renderTabelasAba2() {
-  renderOutroMes();
   const aud = state.auditoria || { bancoTotal: 0, sisTotal: 0, conciliadoTotal: 0, pctConciliado: 0 };
   const diffGlobal = +(aud.bancoTotal - aud.sisTotal).toFixed(2);
+  const rotuloAud = !state.periodo ? 'Bloco' : (state.mesRef === 'T' ? 'Período' : rotuloMes(+state.mesRef));
+  document.getElementById('ordemOk').textContent = document.getElementById('ordemTol').textContent = state.periodo ? 'por Data do Pagamento' : 'Ordem Crescente';
+  // v9.10: destaque quando venda e pagamento caem em meses diferentes
+  const tagsMes = function(r) {
+    return (ehOutroMes(r) ? '<span class="dshift-tag" style="background:#fef3c7; color:#92400e;">Outro mês</span>' : '') +
+      (r.conferir ? '<span class="dshift-tag" style="background:#fee2e2; color:#991b1b;" title="' + escHtml(r.notaDiagnostico) + '">Conferir</span>' : '');
+  };
+  const fundoMes = function(r) { return ehOutroMes(r) ? ' style="background:#fffbeb;"' : ''; };
   document.getElementById('kpiAuditoriaAba2').innerHTML =
-    '<div class="kpi"><span>Total Extrato (Bloco)</span><strong>' + fmtBRL(aud.bancoTotal) + '</strong></div>' +
-    '<div class="kpi"><span>Total WebPostos (Bloco)</span><strong>' + fmtBRL(aud.sisTotal) + '</strong></div>' +
+    '<div class="kpi"><span>Total Extrato (' + rotuloAud + ')</span><strong>' + fmtBRL(aud.bancoTotal) + '</strong></div>' +
+    '<div class="kpi"><span>Total WebPostos (' + rotuloAud + ')</span><strong>' + fmtBRL(aud.sisTotal) + '</strong></div>' +
     '<div class="kpi"><span>Conciliado Automático</span><strong style="color:#059669;">' + fmtBRL(aud.conciliadoTotal) + ' (' + aud.pctConciliado.toFixed(1).replace('.', ',') + '%)</strong></div>' +
-    '<div class="kpi"><span>Diferença Bruta Bloco</span><strong style="color:' + (Math.abs(diffGlobal) < 0.01 ? '#059669' : '#dc2626') + ';">' + fmtBRL(diffGlobal) + '</strong></div>';
+    '<div class="kpi"><span>Diferença Bruta ' + rotuloAud + '</span><strong style="color:' + (Math.abs(diffGlobal) < 0.01 ? '#059669' : '#dc2626') + ';">' + fmtBRL(diffGlobal) + '</strong></div>';
 
   const ocultar = document.getElementById('chkOcultarConcluidos').checked;
 
@@ -3581,13 +3854,13 @@ function renderTabelasAba2() {
       const cls = done ? (ocultar ? 'concluido oculto' : 'concluido') : '';
       const hasShift = r.dataSis.indexOf('(FDS') !== -1;
       const safeKey = escHtml(r.key);
-      return '<tr class="' + cls + '">' +
+      return '<tr class="' + cls + '"' + fundoMes(r) + '>' +
         '<td><input type="checkbox" class="chk-baixa" ' + (done ? 'checked' : '') + ' onchange="toggleConcluido(\'' + safeKey + '\')"></td>' +
         '<td class="val-left" style="color:var(--ok-text)">' + fmtBRL(r.valor) + '</td>' +
         '<td>' + avisoUniaoHtml(r) + r.remessas.map(function(x) { return '<span class="rem-badge">' + escHtml(x) + '</span>'; }).join('') + '</td>' +
         '<td><strong>' + escHtml(r.band) + '</strong></td>' +
         '<td>' + escHtml(r.dataOfx) + '</td>' +
-        '<td>' + escHtml(r.dataSis) + (hasShift ? '<span class="dshift-tag">FDS / Feriado</span>' : '') + (r.foraPrazo ? '<span class="dshift-tag" title="' + escHtml(r.notaDiagnostico) + '">Fora do prazo</span>' : '') + '</td>' +
+        '<td>' + escHtml(r.dataSis) + (hasShift ? '<span class="dshift-tag">FDS / Feriado</span>' : '') + tagsMes(r) + '</td>' +
       '</tr>';
     }).join('');
 
@@ -3597,7 +3870,7 @@ function renderTabelasAba2() {
       const done = !!state.concluidos[r.key];
       const cls = done ? (ocultar ? 'concluido oculto' : 'concluido') : '';
       const safeKey = escHtml(r.key);
-      return '<tr class="' + cls + '">' +
+      return '<tr class="' + cls + '"' + fundoMes(r) + '>' +
         '<td><input type="checkbox" class="chk-baixa" ' + (done ? 'checked' : '') + ' onchange="toggleConcluido(\'' + safeKey + '\')"></td>' +
         '<td class="val-left">' + fmtBRL(r.banVal) + '</td>' +
         '<td class="val-left" style="color:var(--text-secondary)">' + fmtBRL(r.sisVal) + '</td>' +
@@ -3605,7 +3878,7 @@ function renderTabelasAba2() {
         '<td class="num" style="color:var(--tol-text)" title="' + escHtml(r.notaDiagnostico || '') + '">' + fmtBRL(r.diff) + '</td>' +
         '<td><strong>' + escHtml(r.band) + '</strong></td>' +
         '<td>' + escHtml(r.dataOfx) + '</td>' +
-        '<td>' + escHtml(r.dataSis) + '</td>' +
+        '<td>' + escHtml(r.dataSis) + tagsMes(r) + '</td>' +
       '</tr>';
     }).join('');
 
@@ -3654,6 +3927,7 @@ function agruparDivergenciasPorDia() {
 }
 
 function chaveDiaRv(data) {
+  if (periodoLivre) return state.posto + '_PER_' + dataCompleta(dataParaSerialDias(data)); // notas do período à parte das mensais
   return state.posto + '_' + data + '/' + anoDaData(parseInt(data.split('/')[1], 10));
 }
 
@@ -4055,7 +4329,7 @@ function montarGruposRelatorio() {
     // v9.8.1: listas longas (ex.: Premmia do período) viram contagem para não poluir o relatório
     const remTxt = nomesRem.length > 8 ? (' (' + nomesRem.length + ' remessas)') : (nomesRem.length ? (' (' + nomesRem.join(', ') + ')') : '');
     grupoErr.push({
-      data: r.premmiaPeriodo ? 'Período' : r.data,
+      data: r.premmiaPeriodo ? (state.periodo ? rotuloMes(r.mesRef) : 'Período') : r.data,
       band: r.band,
       desc: r.band + remTxt,
       extrato: r.banVal,
@@ -4105,9 +4379,10 @@ function montarResumoPorBandeira(grupoErr) {
 
 function gerarRelatorio() {
   const posto = document.getElementById('cfgPosto').value;
-  const blocoTxt = intervaloDoBloco(document.getElementById('cfgBloco').value).nome;
+  const blocoTxt = periodoDoRelatorio();
   const { grupoOkTol, grupoErr } = montarGruposRelatorio();
 
+  renderPagasDepois(grupoErr);
   const resumoBandRender = montarResumoPorBandeira(grupoErr);
   document.getElementById('cntRelResumo').textContent = resumoBandRender.length + ' modalidade(s)';
   document.getElementById('tbRelatorioResumo').innerHTML = resumoBandRender.length === 0
@@ -4156,6 +4431,7 @@ function gerarRelatorio() {
   const resumoBand = montarResumoPorBandeira(grupoErr);
   let out = [];
   out.push('CONCILIABANK — ' + posto.toUpperCase() + ' — ' + blocoTxt);
+  if (avisoMesProvisorio()) out.push(avisoMesProvisorio());
   out.push('\nRESUMO DAS PENDÊNCIAS POR MODALIDADE / BANDEIRA');
   resumoBand.forEach(function(rb) {
     out.push('• ' + rb.bandeira + ': Extrato ' + fmtBRL(rb.valExtrato) + ' (' + rb.qtdExtrato + ' trans.) | WebPostos ' + fmtBRL(rb.valSistema) + ' (' + rb.qtdSistema + ' rem.) | Saldo Líquido: ' + fmtBRL(rb.saldoDiff));
@@ -4171,6 +4447,14 @@ function gerarRelatorio() {
   grupoErr.forEach(function(r) {
     out.push(r.data + ' | ' + r.desc + ' | ' + fmtNum(r.extrato) + ' | ' + fmtNum(r.sistema) + ' | ' + fmtNum(r.diff) + ' | ' + r.motivo);
   });
+
+  if (state.periodo) {
+    const pagas = listarPagasDepois();
+    out.push('\n3. PAGAS NO MÊS SEGUINTE OU DEPOIS');
+    out.push(CAB_PAGAS_DEPOIS.join(' | '));
+    pagas.forEach(function(x) { out.push([x.remessas, x.band, x.dataVenda, x.dataPagto, fmtNum(x.valor), x.situacao].join(' | ')); });
+    out.push('Total: ' + fmtBRL(totalPagasDepois(pagas)));
+  }
 
   document.getElementById('txtRelatorio').value = out.join('\n');
 }
@@ -4197,8 +4481,15 @@ function copiarRelatorioTabela() {
     tsv.push([r.data, r.desc, fmtNum(r.extrato), fmtNum(r.sistema), fmtNum(r.diff), r.motivo].join('\t'));
   });
 
+  if (state.periodo) {
+    const pagas = listarPagasDepois();
+    tsv.push('', '3. PAGAS NO MÊS SEGUINTE OU DEPOIS', CAB_PAGAS_DEPOIS.join('\t'));
+    pagas.forEach(function(x) { tsv.push([x.remessas, x.band, x.dataVenda, x.dataPagto, fmtNum(x.valor), x.situacao].join('\t')); });
+    tsv.push(['Total', '', '', '', fmtNum(totalPagasDepois(pagas)), ''].join('\t'));
+  }
+
   navigator.clipboard.writeText(tsv.join('\n')).then(function() {
-    toast('Duas tabelas copiadas! Cole no Google Docs ou Planilhas.');
+    toast((state.periodo ? 'Três' : 'Duas') + ' tabelas copiadas! Cole no Google Docs ou Planilhas.');
   });
 }
 
@@ -4212,6 +4503,9 @@ function limparTudo() {
   state.errList = [];
   state.concluidos = {};
   state.auditoria = null;
+  state.periodo = null;
+  state.mesRef = 'T';
+  document.getElementById('cfgMesRef').innerHTML = '<option value="T">Todos</option>';
   state.filialArquivo = { banco: '', sistema: '' };
   state.desbloqueado = false;
   const btn2 = document.getElementById('btnAba2');
@@ -4289,17 +4583,30 @@ function construirFallbackDocHtml(tituloPosto, blocoTxt, dataGeracao, escopo, kp
           '<td>' + escaparXmlDoc(r.motivo) + '</td>' +
         '</tr>';
       }).join('');
-    secaoOk = '<h2 style="color:#065f46;font-size:13pt;margin-top:18pt;">3. Lançamentos Conciliados (' + grupoOkTol.length + ' itens)</h2>' +
+    secaoOk = '<h2 style="color:#065f46;font-size:13pt;margin-top:18pt;">' + (state.periodo ? 4 : 3) + '. Lançamentos Conciliados (' + grupoOkTol.length + ' itens)</h2>' +
       '<table border="1" cellspacing="0" cellpadding="5" style="width:100%;border-collapse:collapse;font-size:9pt;">' +
       '<tr style="background:#ecfdf5;font-weight:bold;"><th>Data</th><th>Descrição / Histórico</th><th>Extrato</th><th>WebPostos</th><th>Diferença</th><th>Status</th></tr>' +
       rowsOk + '</table>';
   }
+
+  let secaoPagas = '';
+  if (state.periodo) {
+    const pagas = listarPagasDepois();
+    secaoPagas = '<h2 style="color:#0b57d0;font-size:13pt;margin-top:18pt;">3. Pagas no Mês Seguinte ou Depois (' + pagas.length + ' itens, total ' + fmtBRL(totalPagasDepois(pagas)) + ')</h2>' +
+      '<table border="1" cellspacing="0" cellpadding="5" style="width:100%;border-collapse:collapse;font-size:9pt;">' +
+      '<tr style="background:#dbeafe;color:#1e3a8a;font-weight:bold;">' + CAB_PAGAS_DEPOIS.map(function(c) { return '<th>' + c + '</th>'; }).join('') + '</tr>' +
+      pagas.map(function(x) {
+        return '<tr>' + [x.remessas, x.band, x.dataVenda, x.dataPagto, fmtBRL(x.valor), x.situacao].map(function(c) { return '<td>' + escaparXmlDoc(c) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</table>';
+  }
+  const avisoProv = avisoMesProvisorio();
 
   return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
     '<head><meta charset="utf-8"><title>Relatório de Conciliação Bancária</title></head>' +
     '<body style="font-family:Calibri,Arial,sans-serif;font-size:10.5pt;color:#1f2937;">' +
     '<h1 style="color:#0b57d0;font-size:16pt;margin-bottom:2pt;">RELATÓRIO DE AUDITORIA E CONCILIAÇÃO BANCÁRIA</h1>' +
     '<p style="color:#4b5563;margin-top:0;"><strong>Unidade:</strong> ' + escaparXmlDoc(tituloPosto) + ' &nbsp;|&nbsp; <strong>Período:</strong> ' + escaparXmlDoc(blocoTxt) + ' &nbsp;|&nbsp; <strong>Emissão:</strong> ' + escaparXmlDoc(dataGeracao) + '</p>' +
+    (avisoProv ? '<p style="color:#92400e;font-weight:bold;">' + escaparXmlDoc(avisoProv) + '</p>' : '') +
     '<table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;background:#f8fafc;margin-bottom:14pt;font-size:9.5pt;">' +
     '<tr><td><strong>Escopo da Auditoria:</strong> Lançamentos Pendentes / Em Aberto</td><td><strong style="color:#991b1b;">Pendências Mapeadas:</strong> ' + grupoErr.length + ' ocorrência(s)</td></tr>' +
     '<tr><td><strong>Créditos em Aberto no Extrato:</strong> ' + fmtBRL(kpis.totErrBanco) + '</td><td><strong>Remessas em Aberto no WebPostos:</strong> ' + fmtBRL(kpis.totErrSis) + ' | <strong>Saldo Líquido:</strong> ' + fmtBRL(kpis.totErrBanco - kpis.totErrSis) + '</td></tr>' +
@@ -4321,6 +4628,7 @@ function construirFallbackDocHtml(tituloPosto, blocoTxt, dataGeracao, escopo, kp
     '<table border="1" cellspacing="0" cellpadding="5" style="width:100%;border-collapse:collapse;font-size:9pt;">' +
     '<tr style="background:#fef2f2;color:#991b1b;font-weight:bold;"><th>Data</th><th>Descrição / Histórico</th><th>Valor Extrato</th><th>Valor Sistema</th><th>Diferença</th><th>Motivo / Classificação</th></tr>' +
     rowsErr + '</table>' +
+    secaoPagas +
     secaoOk +
     '</body></html>';
 }
@@ -4332,7 +4640,7 @@ async function baixarRelatorioDocx() {
   }
 
   const posto = document.getElementById('cfgPosto').value;
-  const blocoTxt = intervaloDoBloco(document.getElementById('cfgBloco').value).nome;
+  const blocoTxt = periodoDoRelatorio();
   const escopo = document.getElementById('cfgEscopoDocx').value;
   const { grupoOkTol, grupoErr } = montarGruposRelatorio();
 
@@ -4357,7 +4665,7 @@ async function baixarRelatorioDocx() {
 
   const slugPosto = posto.toLowerCase().replace(/[^a-z0-9]+/g, '_');
   const slugEscopo = escopo === 'divergencias' ? 'divergencias_diretoria' : 'completo';
-  const nomeArquivo = 'relatorio_conciliacao_' + slugPosto + '_' + slugEscopo + '_v9_9_0.docx';
+  const nomeArquivo = 'relatorio_conciliacao_' + slugPosto + '_' + slugEscopo + sufixoPeriodo() + '_v9_10_0.docx';
 
   if (typeof window.docx !== 'undefined') {
     try {
@@ -4536,13 +4844,35 @@ async function baixarRelatorioDocx() {
         montarTabelaItens(grupoErr, 'FEE2E2', '991B1B', 'Nenhuma divergência identificada neste período.')
       ];
 
+      const paragrafo = function(t, tam, cor) {
+        return new D.Paragraph({ spacing: { before: 200, after: 100 }, children: [new D.TextRun({ text: t, bold: true, size: tam, color: cor, font: 'Calibri' })] });
+      };
+      if (avisoMesProvisorio()) children.splice(2, 0, paragrafo(avisoMesProvisorio(), 20, '92400E'));
+      if (state.periodo) {
+        const pagas = listarPagasDepois();
+        const linhaPagas = function(cel, opts) {
+          return new D.TableRow({ tableHeader: !!opts.cab, children: cel.map(function(c, i) {
+            return celula(c, { bold: !!opts.bold, fill: opts.fill, color: opts.color, align: i === 4 ? D.AlignmentType.RIGHT : undefined });
+          }) });
+        };
+        children.push(
+          paragrafo('3. PAGAS NO MÊS SEGUINTE OU DEPOIS (' + pagas.length + ' ITEM(NS))', 24, '0B57D0'),
+          new D.Table({
+            width: { size: 100, type: D.WidthType.PERCENTAGE },
+            rows: [linhaPagas(CAB_PAGAS_DEPOIS, { cab: true, bold: true, fill: 'DBEAFE', color: '1E3A8A' })]
+              .concat(pagas.map(function(x, i) { return linhaPagas([x.remessas, x.band, x.dataVenda, x.dataPagto, fmtBRL(x.valor), x.situacao], { fill: i % 2 ? 'F8FAFC' : 'FFFFFF' }); }))
+              .concat([linhaPagas(['Total', '', '', '', fmtBRL(totalPagasDepois(pagas)), ''], { bold: true, fill: 'F1F5F9' })])
+          })
+        );
+      }
+
       if (escopo === 'completo') {
         children.push(
           new D.Paragraph({
             spacing: { before: 280, after: 100 },
             children: [
               new D.TextRun({
-                text: '3. LANÇAMENTOS CONCILIADOS (' + grupoOkTol.length + ' ITEM(NS))',
+                text: (state.periodo ? 4 : 3) + '. LANÇAMENTOS CONCILIADOS (' + grupoOkTol.length + ' ITEM(NS))',
                 bold: true,
                 size: 24,
                 color: '065F46',
@@ -4600,7 +4930,7 @@ async function baixarRelatorioPdf() {
     return;
   }
   const posto = document.getElementById('cfgPosto').value;
-  const blocoTxt = intervaloDoBloco(document.getElementById('cfgBloco').value).nome;
+  const blocoTxt = periodoDoRelatorio();
   const escopo = document.getElementById('cfgEscopoDocx').value;
   const { grupoOkTol, grupoErr } = montarGruposRelatorio();
   const dataGeracao = new Date().toLocaleDateString('pt-BR');
@@ -4608,7 +4938,7 @@ async function baixarRelatorioPdf() {
   grupoErr.forEach(function(r) { totErrBanco += (r.extrato || 0); totErrSis += (r.sistema || 0); });
   const slugPosto = posto.toLowerCase().replace(/[^a-z0-9]+/g, '_');
   const slugEscopo = escopo === 'divergencias' ? 'divergencias_diretoria' : 'completo';
-  const nomeArquivo = 'relatorio_conciliacao_' + slugPosto + '_' + slugEscopo + '_v9_9_0.pdf';
+  const nomeArquivo = 'relatorio_conciliacao_' + slugPosto + '_' + slugEscopo + sufixoPeriodo() + '_v9_10_0.pdf';
 
   if (typeof window.PDFLib === 'undefined') {
     // sem a biblioteca (offline): abre o relatório para imprimir / "Salvar como PDF"
@@ -4712,6 +5042,7 @@ async function gerarBytesRelatorioPdf(posto, blocoTxt, dataGeracao, escopo, grup
 
   texto('RELATÓRIO EXECUTIVO DE CONCILIAÇÃO BANCÁRIA', fB, 15, '0B57D0');
   texto('Unidade: ' + posto + '   |   Período: ' + blocoTxt + '   |   Gerado em: ' + dataGeracao, fN, 9.5, '475569');
+  if (avisoMesProvisorio()) texto(avisoMesProvisorio(), fB, 9.5, '92400E');
   y -= 2;
   tabela([{ w: 0.5 }, { w: 0.5 }],
     ['Escopo da Auditoria: Lançamentos Pendentes / Em Aberto no Período', 'Pendências Mapeadas: ' + grupoErr.length + ' ocorrência(s) em aberto'],
@@ -4740,8 +5071,16 @@ async function gerarBytesRelatorioPdf(posto, blocoTxt, dataGeracao, escopo, grup
   tabela(colsItens, ['Data', 'Descrição / Histórico', 'Extrato R$', 'WebPostos R$', 'Diferença R$', 'Motivo / Classificação'],
     linhasItens(grupoErr, 'Nenhuma divergência identificada neste período.'), 'FEE2E2', '991B1B', { negritoCol: 0 });
 
+  if (state.periodo) {
+    const pagas = listarPagasDepois();
+    texto('3. PAGAS NO MÊS SEGUINTE OU DEPOIS (' + pagas.length + ' ITEM(NS))', fB, 11.5, '0B57D0');
+    tabela([{ w: 0.25 }, { w: 0.15 }, { w: 0.1 }, { w: 0.12 }, { w: 0.1, dir: true }, { w: 0.28 }], CAB_PAGAS_DEPOIS,
+      pagas.map(function(x) { return { cel: [x.remessas, x.band, x.dataVenda, x.dataPagto, fmtBRL(x.valor), x.situacao] }; })
+        .concat([{ cel: ['Total', '', '', '', fmtBRL(totalPagasDepois(pagas)), ''] }]), 'DBEAFE', '1E3A8A', {});
+  }
+
   if (escopo === 'completo') {
-    texto('3. LANÇAMENTOS CONCILIADOS (' + grupoOkTol.length + ' ITEM(NS))', fB, 11.5, '065F46');
+    texto((state.periodo ? 4 : 3) + '. LANÇAMENTOS CONCILIADOS (' + grupoOkTol.length + ' ITEM(NS))', fB, 11.5, '065F46');
     tabela(colsItens, ['Data', 'Descrição / Histórico', 'Extrato R$', 'WebPostos R$', 'Diferença R$', 'Status'],
       linhasItens(grupoOkTol, 'Nenhum lançamento conciliado.'), 'D1FAE5', '065F46', { negritoCol: 0 });
   }
@@ -4766,7 +5105,7 @@ function baixarRelatorioXlsx() {
   }
 
   const posto = document.getElementById('cfgPosto').value;
-  const blocoTxt = intervaloDoBloco(document.getElementById('cfgBloco').value).nome;
+  const blocoTxt = periodoDoRelatorio();
   const { grupoOkTol, grupoErr } = montarGruposRelatorio();
   const resumoList = montarResumoPorBandeira(grupoErr);
 
@@ -4778,6 +5117,7 @@ function baixarRelatorioXlsx() {
     [],
     ['Modalidade / Bandeira', 'Extrato (R$)', 'Qtd Extrato', 'WebPostos (R$)', 'Qtd Remessas', 'Saldo Líquido (R$)']
   ];
+  if (avisoMesProvisorio()) wsResumoData.splice(2, 0, [avisoMesProvisorio()]);
   resumoList.forEach(function(rb) {
     wsResumoData.push([rb.bandeira, rb.valExtrato, rb.qtdExtrato, rb.valSistema, rb.qtdSistema, rb.saldoDiff]);
   });
@@ -4795,6 +5135,15 @@ function baixarRelatorioXlsx() {
   wsErr['!cols'] = [{ wch: 12 }, { wch: 36 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 85 }];
   XLSX.utils.book_append_sheet(wb, wsErr, 'Divergências e Ações');
 
+  if (state.periodo) {
+    const pagas = listarPagasDepois();
+    const wsPagas = XLSX.utils.aoa_to_sheet([CAB_PAGAS_DEPOIS]
+      .concat(pagas.map(function(x) { return [x.remessas, x.band, x.dataVenda, x.dataPagto, x.valor, x.situacao]; }))
+      .concat([['Total', '', '', '', totalPagasDepois(pagas), '']]));
+    wsPagas['!cols'] = [{ wch: 36 }, { wch: 24 }, { wch: 15 }, { wch: 18 }, { wch: 14 }, { wch: 60 }];
+    XLSX.utils.book_append_sheet(wb, wsPagas, 'Pagas no Mês Seguinte');
+  }
+
   const wsOkData = [
     ['Data', 'Modalidade / Descrição', 'Valor Extrato (R$)', 'Valor WebPostos (R$)', 'Diferença (R$)', 'Status / Observação']
   ];
@@ -4806,7 +5155,7 @@ function baixarRelatorioXlsx() {
   XLSX.utils.book_append_sheet(wb, wsOk, 'Conciliados');
 
   const slugPosto = posto.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-  XLSX.writeFile(wb, 'relatorio_conciliacao_' + slugPosto + '_v9_9_0.xlsx');
+  XLSX.writeFile(wb, 'relatorio_conciliacao_' + slugPosto + sufixoPeriodo() + '_v9_10_0.xlsx');
   toast('Planilha .XLSX baixada com sucesso!');
 }
 
