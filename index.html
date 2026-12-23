@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0a1427"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%20width%3D%2264%22%20height%3D%2264%22%20aria-hidden%3D%22true%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22cb9%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%231d4ed8%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230ea5e9%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%229%22%20fill%3D%22url%28%23cb9%29%22/%3E%3Cpath%20d%3D%22M8.5%2013.2%2016%208.2l7.5%205Z%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M11.5%2016v5.2M16%2016v5.2M20.5%2016v5.2M9%2024.2h14%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.3%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E">
-<title>ConciliaBank — Cartões &amp; PIX (v9.10.0)</title>
+<title>ConciliaBank — Cartões &amp; PIX (v9.10.1)</title>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
@@ -1273,7 +1273,7 @@ if (typeof pdfjsLib !== 'undefined') {
 // Chaves de armazenamento local (dados salvos no navegador)
 const KEY_STATE = 'conciliabank_state';
 const KEY_SIDEBAR = 'conciliabank_sidebar_collapsed';
-const VERSAO_APP = '9.10.0';
+const VERSAO_APP = '9.10.1';
 // Linhas que o próprio WebPostos / Conciliação Financeira já marcou como conciliadas (coluna "Conciliado" = VERDADEIRO)
 const MARCA_JA_CONCILIADO = '[JA CONCILIADO]';
 
@@ -2229,6 +2229,7 @@ function detectarMapeamentoColunas(rows) {
         tipo: 'webpostos',
         colConc: norm.indexOf('CONCILIADO'),
         colData: norm.indexOf('DATA'),
+        colConta: norm.indexOf('CONTA'),
         colDoc: norm.indexOf('DOCUMENTO'),
         colHist: norm.indexOf('HISTORICO'),
         colEntrada: norm.indexOf('ENTRADA'),
@@ -2253,6 +2254,15 @@ function valorConciliadoFalso(v) {
   return t === '' || /^(FALSO|FALSE|NAO|N|0|NAO CONCILIADO|PENDENTE)$/.test(t);
 }
 let avisosConciliado = {};
+// v9.10.1: linhas lidas e contas do arquivo, para explicar quando nada serve para o cruzamento
+let leituraArquivo = { linhas: 0, contas: {} };
+
+function motivoSemItens() {
+  if (!leituraArquivo.linhas) return 'verifique o formato';
+  const contas = Object.keys(leituraArquivo.contas).slice(0, 3).join(', ');
+  return 'o arquivo foi lido, mas ' + (leituraArquivo.linhas === 1 ? 'a única linha' : 'as ' + leituraArquivo.linhas + ' linhas') +
+    (contas ? ' da conta ' + contas : '') + ' não têm cartão nem PIX para cruzar';
+}
 
 function extrairDeMatriz(rows, apenasCreditos, tipoArquivo) {
   const linhas = [];
@@ -2279,6 +2289,9 @@ function extrairDeMatriz(rows, apenasCreditos, tipoArquivo) {
       const dataRaw = mapa.colData !== -1 ? r[mapa.colData] : null;
       const data = normalizarDataCelula(dataRaw);
       if (!data) continue;
+      leituraArquivo.linhas++;
+      const conta = mapa.colConta !== -1 ? String(r[mapa.colConta] || '').trim() : '';
+      if (conta) leituraArquivo.contas[conta] = true;
 
       const doc = mapa.colDoc !== -1 ? String(r[mapa.colDoc] || '').trim() : '';
       const hist = mapa.colHist !== -1 ? String(r[mapa.colHist] || '').trim() : '';
@@ -2311,6 +2324,7 @@ function extrairDeMatriz(rows, apenasCreditos, tipoArquivo) {
 
       const data = mapa.colDataMov !== -1 ? normalizarDataCelula(r[mapa.colDataMov]) : null;
       if (!data) continue;
+      leituraArquivo.linhas++;
 
       const tipoMov = mapa.colTipoMov !== -1 ? String(r[mapa.colTipoMov] || '').toUpperCase() : '';
       if (apenasCreditos && /DEBITO|DÉBITO/.test(tipoMov)) continue;
@@ -2470,7 +2484,7 @@ async function lerArquivos(files, tipo) {
   const lidos = [], falhas = [], filiais = {}, naoReconhecidos = {};
   for (let i = 0; i < lista.length; i++) {
     const linhas = await new Promise(function(resolve) { lerArquivo(lista[i], tipo, resolve); });
-    if (!linhas || !linhas.length) falhas.push(lista[i].name);
+    if (!linhas || !linhas.length) falhas.push(lista[i].name + (linhas ? ' (' + motivoSemItens() + ')' : ''));
     else lidos.push(linhas);
     if (state.filialArquivo[tipo]) filiais[state.filialArquivo[tipo]] = true;
     Object.keys(avisosConciliado).forEach(function(k) { naoReconhecidos[k] = true; });
@@ -2529,6 +2543,7 @@ function lerArquivo(file, tipo, aoConcluir) {
   statusEl.textContent = 'Lendo ' + file.name + '...';
   state.filialArquivo[tipo] = '';
   avisosConciliado = {};
+  leituraArquivo = { linhas: 0, contas: {} };
 
   function falhou(err) {
     console.error('Falha ao ler ' + file.name, err);
@@ -2540,7 +2555,7 @@ function lerArquivo(file, tipo, aoConcluir) {
     if (aoConcluir) { aoConcluir(linhas); return; }
     txtEl.value = linhas.join('\n');
     if (linhas.length === 0) {
-      statusEl.textContent = '⚠️ ' + file.name + ' (0 itens — verifique o formato)';
+      statusEl.textContent = '⚠️ ' + file.name + ' (0 itens — ' + motivoSemItens() + ')';
     } else {
       const fil = state.filialArquivo[tipo] ? ' — ' + state.filialArquivo[tipo] : '';
       const qtdJa = linhas.filter(function(l) { return l.indexOf(MARCA_JA_CONCILIADO) !== -1; }).length;
@@ -4665,7 +4680,7 @@ async function baixarRelatorioDocx() {
 
   const slugPosto = posto.toLowerCase().replace(/[^a-z0-9]+/g, '_');
   const slugEscopo = escopo === 'divergencias' ? 'divergencias_diretoria' : 'completo';
-  const nomeArquivo = 'relatorio_conciliacao_' + slugPosto + '_' + slugEscopo + sufixoPeriodo() + '_v9_10_0.docx';
+  const nomeArquivo = 'relatorio_conciliacao_' + slugPosto + '_' + slugEscopo + sufixoPeriodo() + '_v9_10_1.docx';
 
   if (typeof window.docx !== 'undefined') {
     try {
@@ -4938,7 +4953,7 @@ async function baixarRelatorioPdf() {
   grupoErr.forEach(function(r) { totErrBanco += (r.extrato || 0); totErrSis += (r.sistema || 0); });
   const slugPosto = posto.toLowerCase().replace(/[^a-z0-9]+/g, '_');
   const slugEscopo = escopo === 'divergencias' ? 'divergencias_diretoria' : 'completo';
-  const nomeArquivo = 'relatorio_conciliacao_' + slugPosto + '_' + slugEscopo + sufixoPeriodo() + '_v9_10_0.pdf';
+  const nomeArquivo = 'relatorio_conciliacao_' + slugPosto + '_' + slugEscopo + sufixoPeriodo() + '_v9_10_1.pdf';
 
   if (typeof window.PDFLib === 'undefined') {
     // sem a biblioteca (offline): abre o relatório para imprimir / "Salvar como PDF"
@@ -5155,7 +5170,7 @@ function baixarRelatorioXlsx() {
   XLSX.utils.book_append_sheet(wb, wsOk, 'Conciliados');
 
   const slugPosto = posto.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-  XLSX.writeFile(wb, 'relatorio_conciliacao_' + slugPosto + sufixoPeriodo() + '_v9_10_0.xlsx');
+  XLSX.writeFile(wb, 'relatorio_conciliacao_' + slugPosto + sufixoPeriodo() + '_v9_10_1.xlsx');
   toast('Planilha .XLSX baixada com sucesso!');
 }
 
