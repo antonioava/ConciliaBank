@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0a1427"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%20width%3D%2264%22%20height%3D%2264%22%20aria-hidden%3D%22true%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22cb9%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%231d4ed8%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230ea5e9%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%229%22%20fill%3D%22url%28%23cb9%29%22/%3E%3Cpath%20d%3D%22M8.5%2013.2%2016%208.2l7.5%205Z%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M11.5%2016v5.2M16%2016v5.2M20.5%2016v5.2M9%2024.2h14%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.3%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E">
-<title>ConciliaBank — Cartões &amp; PIX (v9.11.0)</title>
+<title>ConciliaBank — Cartões &amp; PIX (v9.12.0)</title>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
@@ -1245,7 +1245,7 @@ if (typeof pdfjsLib !== 'undefined') {
 // Chaves de armazenamento local (dados salvos no navegador)
 const KEY_STATE = 'conciliabank_state';
 const KEY_SIDEBAR = 'conciliabank_sidebar_collapsed';
-const VERSAO_APP = '9.11.0';
+const VERSAO_APP = '9.12.0';
 const SUFIXO_VERSAO = '_v' + VERSAO_APP.replace(/\./g, '_');
 // Linhas que o próprio WebPostos / Conciliação Financeira já marcou como conciliadas (coluna "Conciliado" = VERDADEIRO)
 const MARCA_JA_CONCILIADO = '[JA CONCILIADO]';
@@ -1552,15 +1552,37 @@ function lerPeriodoDaTela() {
   const ini = ler('cfgIni'), fim = ler('cfgFim');
   if (ini === null || fim === null) return { erro: 'Informe a data inicial e a data final do período.' };
   if (fim < ini) return { erro: 'A data final é anterior à data inicial.' };
-  // menos de 1 ano com as fronteiras: assim cada DD/MM existe uma vez só dentro do período
-  const maxDias = 364 - PERIODO_DIAS_ANTES - diasDepoisDoPeriodo();
-  if (fim - ini + 1 > maxDias) return { erro: 'Com esse prazo, o período livre aceita até ' + maxDias + ' dias por vez.' };
   return { ini: ini, fim: fim };
 }
 
-// Data de uma linha dentro do período (com a fronteira). Sem ano na linha, usa o único ano possível. Fora do período = null
+// v9.12: período sem limite de tamanho. Quando ele, com as fronteiras, chega a 1 ano, o mesmo DD/MM pode existir duas
+// vezes: nesse caso as datas dos lançamentos levam o ano (DD/MM/AAAA). Nos períodos menores continuam DD/MM, como antes.
+function limitesComFronteira() { return { min: periodoLivre.ini - PERIODO_DIAS_ANTES, max: periodoLivre.fim + diasDepoisDoPeriodo() }; }
+function periodoUsaAno() {
+  if (!periodoLivre) return false;
+  const lim = limitesComFronteira();
+  return lim.max - lim.min >= 364;
+}
+function rotuloData(serial) { return periodoUsaAno() ? dataCompleta(serial) : serialParaDDMM(serial); }
+
+// Datas possíveis, no período com ano, para uma linha que veio sem o ano: primeiro as de dentro das datas escolhidas
+function datasPossiveisSemAno(dia, mes) {
+  const lim = limitesComFronteira(), todas = [];
+  for (let a = new Date(lim.min * 86400000).getUTCFullYear(); a <= new Date(lim.max * 86400000).getUTCFullYear(); a++) {
+    const s = serialDeData(dia, mes, a);
+    if (s >= lim.min && s <= lim.max && new Date(s * 86400000).getUTCDate() === dia) todas.push(s);
+  }
+  const dentro = todas.filter(function(s) { return s >= periodoLivre.ini && s <= periodoLivre.fim; });
+  return dentro.length ? dentro : todas;
+}
+
+// Data de uma linha dentro do período (com a fronteira). Sem ano na linha, usa o ano possível. Fora do período = null
 function serialNoPeriodo(dia, mes, ano) {
-  const min = periodoLivre.ini - PERIODO_DIAS_ANTES, max = periodoLivre.fim + diasDepoisDoPeriodo();
+  if (!ano && periodoUsaAno()) {
+    const possiveis = datasPossiveisSemAno(dia, mes);
+    return possiveis.length ? possiveis[0] : null;
+  }
+  const lim = limitesComFronteira(), min = lim.min, max = lim.max;
   const a0 = ano || new Date(min * 86400000).getUTCFullYear();
   const a1 = ano || new Date(max * 86400000).getUTCFullYear();
   for (let a = a0; a <= a1; a++) {
@@ -1672,9 +1694,10 @@ function anoDaData(mes) {
 function dataParaSerialDias(ddmm) {
   const p = ddmm.split('/').map(Number);
   if (periodoLivre) {
-    const s = serialNoPeriodo(p[0], p[1], null);
+    const s = serialNoPeriodo(p[0], p[1], p[2] || null);
     if (s !== null) return s;
   }
+  if (p[2]) return serialDeData(p[0], p[1], p[2]);
   return Math.floor(Date.UTC(anoDaData(p[1]), p[1] - 1, p[0]) / 86400000);
 }
 
@@ -1693,7 +1716,7 @@ function pertenceAoBloco(ddmm, bloco) {
   const mes = parseInt(p[1], 10);
   if (isNaN(dia)) return false;
   if (periodoLivre) {
-    const s = serialNoPeriodo(dia, mes, null);
+    const s = serialNoPeriodo(dia, mes, parseInt(p[2], 10) || null);
     return s !== null && s >= periodoLivre.ini && s <= periodoLivre.fim;
   }
   if (mesReferenciaAtivo && mes !== mesReferenciaAtivo) return false;
@@ -1815,7 +1838,7 @@ function extrairTodasDatasTexto(texto) {
 // Período livre: o que está fora das datas escolhidas é ignorado (e informado); só bloqueia se não houver nada dentro
 function validarPeriodoLivre(alertaEl, btnCruzar) {
   const problemas = [];
-  let fora = 0;
+  let fora = 0, semAno = 0;
   if (!periodoLivre) problemas.push(lerPeriodoDaTela().erro);
   else {
     [['txtBanco', 'Extrato'], ['txtSistema', 'WebPostos']].forEach(function(f) {
@@ -1824,13 +1847,17 @@ function validarPeriodoLivre(alertaEl, btnCruzar) {
       let dentro = 0;
       datas.forEach(function(d) {
         const s = serialNoPeriodo(d.dia, d.mes, d.ano);
+        if (!d.ano && periodoUsaAno() && datasPossiveisSemAno(d.dia, d.mes).length > 1) semAno++;
         if (s === null) fora++;
         else if (s >= periodoLivre.ini && s <= periodoLivre.fim) dentro++;
       });
       if (!dentro) problemas.push(f[1] + ' sem lançamentos entre ' + dataCompleta(periodoLivre.ini) + ' e ' + dataCompleta(periodoLivre.fim) + '.');
     });
   }
-  document.getElementById('infoPeriodo').textContent = fora ? fora + ' lançamento(s) fora do período não entram no cruzamento' : '';
+  const avisos = [];
+  if (fora) avisos.push(fora + ' lançamento(s) fora do período não entram no cruzamento');
+  if (semAno) avisos.push('⚠️ ' + semAno + ' lançamento(s) sem o ano no arquivo cabem em mais de um ano deste período e foram lidos no primeiro. Use um arquivo com DD/MM/AAAA ou um período menor');
+  document.getElementById('infoPeriodo').textContent = avisos.join('. ');
   alertaEl.innerHTML = problemas.length ? '⛔ <span>Bloqueado: ' + escHtml(problemas.join(' ')) + '</span>' : '';
   alertaEl.classList.toggle('show', problemas.length > 0);
   btnCruzar.disabled = problemas.length > 0;
@@ -2848,6 +2875,10 @@ function parseRegistros(texto, isSistema) {
       else if (/^[\-\+]?\s*(?:R\$\s*)?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$|^[\-\+]?\d+\.\d{2}$/.test(t)) val = parseValor(t);
       else if (t) desc.push(t);
     });
+    if (data && periodoUsaAno()) {
+      const s = serialNoPeriodo(+data.slice(0, 2), +data.slice(3, 5), anoLinha);
+      if (s !== null) data = dataCompleta(s);
+    }
     let dStr = desc.join(' ');
     const jaConciliado = dStr.indexOf(MARCA_JA_CONCILIADO) !== -1;
     if (jaConciliado) dStr = dStr.replace(MARCA_JA_CONCILIADO, '').replace(/\s+/g, ' ').trim();
@@ -2856,7 +2887,7 @@ function parseRegistros(texto, isSistema) {
     if (postoCidade === 'PIX' && data && dataParaSerialDias(data) < Date.parse(POSTO_CIDADE_PIX_DESDE) / 86400000) postoCidade = 'CONFIRMAR';
     dStr = dStr.replace(MARCA_A_CONFIRMAR, '').trim();
     if (data && !isNaN(val) && val > 0 && (postoCidade || ehCartaoOuPix(dStr)) &&
-        (periodoLivre ? serialNoPeriodo(+data.slice(0, 2), +data.slice(3), anoLinha) !== null : estaNoBlocoOuFronteira(data, bloco))) {
+        (periodoLivre ? serialNoPeriodo(+data.slice(0, 2), +data.slice(3, 5), anoLinha) !== null : estaNoBlocoOuFronteira(data, bloco))) {
       const cents = Math.round(val * 100);
       const chaveDedup = data + '|' + dStr.toUpperCase().replace(/\s+/g, ' ').trim() + '|' + cents;
       if (!jaConciliado) contagemChaves[chaveDedup] = (contagemChaves[chaveDedup] || 0) + 1;
@@ -3468,7 +3499,7 @@ function cruzarDados(silencioso, isExemplo) {
       const k = '__premmia' + idx;
       if (!sobrasMapa[k]) {
         const lm = limitesDoMes(idx), ini = Math.max(lm.ini, periodoLivre.ini), fim = Math.min(lm.fim, periodoLivre.fim);
-        sobrasMapa[k] = { key: 'ERR_PREMMIA_' + idx, data: serialParaDDMM(fim), band: 'PREMMIA / VIBRA', adq: 'VIBRA/PREMMIA', sisItems: [], banItems: [], sisCents: 0, banCents: 0, premmiaPeriodo: true, mesRef: idx,
+        sobrasMapa[k] = { key: 'ERR_PREMMIA_' + idx, data: rotuloData(fim), band: 'PREMMIA / VIBRA', adq: 'VIBRA/PREMMIA', sisItems: [], banItems: [], sisCents: 0, banCents: 0, premmiaPeriodo: true, mesRef: idx,
           janela: janelaPremmia ? { L: janelaPremmia.L, ini: ini - janelaPremmia.L, fim: fim - janelaPremmia.L, banIni: ini, banFim: fim } : null };
       }
       return sobrasMapa[k];
@@ -3531,8 +3562,8 @@ function cruzarDados(silencioso, isExemplo) {
       const base = 'Premmia/Vibra comparado pelo total do período (créditos Vibra não correspondem a remessas individuais)';
       const jp = periodoLivre ? g.janela : janelaPremmia;
       if (jp) {
-        return base + ', com ' + jp.L + ' dia de defasagem: créditos de ' + serialParaDDMM(jp.banIni) + ' a ' + serialParaDDMM(jp.banFim) +
-          ' ' + fmtBRL(banVal) + ' × remessas de ' + serialParaDDMM(jp.ini) + ' a ' + serialParaDDMM(jp.fim) + ' ' + fmtBRL(sisVal);
+        return base + ', com ' + jp.L + ' dia de defasagem: créditos de ' + rotuloData(jp.banIni) + ' a ' + rotuloData(jp.banFim) +
+          ' ' + fmtBRL(banVal) + ' × remessas de ' + rotuloData(jp.ini) + ' a ' + rotuloData(jp.fim) + ' ' + fmtBRL(sisVal);
       }
       return base + ': Extrato ' + fmtBRL(banVal) + ' × WebPostos ' + fmtBRL(sisVal);
     }
@@ -3557,7 +3588,7 @@ function cruzarDados(silencioso, isExemplo) {
 
     // v9.8.7: remessa datada no 1º dia do extrato importado (ou antes) — só descreve o fato
     const notaInicioExtrato = (minSerialExtrato !== null && serialGrupo <= minSerialExtrato)
-      ? ' — remessa do ' + (parseInt(g.data, 10) === 1 ? '1º dia do mês' : 'início do período') + '; o extrato importado começa em ' + serialParaDDMM(minSerialExtrato)
+      ? ' — remessa do ' + (parseInt(g.data, 10) === 1 ? '1º dia do mês' : 'início do período') + '; o extrato importado começa em ' + rotuloData(minSerialExtrato)
       : '';
     if (sisVal > 0 && banVal === 0 && notaInicioExtrato && !isPremmia) {
       return (isPix ? 'PIX lançado' : 'Lançado') + ' no WebPostos sem crédito correspondente no extrato' + notaInicioExtrato;
